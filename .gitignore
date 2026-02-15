@@ -1,3 +1,20 @@
-.gemini
-.agent
-.gsd
+/target
+/.agent
+/.gemini
+/.gsd
+**/*.rs.bk
+build_error.txt
+build_msg.txt
+build_msg_lld.txt
+results.txt
+uefi_debug.log
+# Keep the ovmf directory but ignore the large .fd file if we want, 
+# although for this project having the firmware in-repo or easily accessible is fine.
+# Let's ignore it to keep the repo small if the user uses git.
+ovmf/*.fd
+
+
+
+# Added by cargo
+
+/target

@@ -1,0 +1,4 @@
+[build]
+target = "x86_64-unknown-uefi"
+
+# No longer forcing rust-lld for the host, as we now source vcvars64.bat in the run script.

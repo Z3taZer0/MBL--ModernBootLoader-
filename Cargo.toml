@@ -1,0 +1,8 @@
+[package]
+name = "mbl"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+uefi = { version = "0.24.0", features = ["alloc"] }
+uefi-services = "0.21.0"
