@@ -1,30 +1,45 @@
-# MBL Build & Run Script (Final Phase 1)
+# Modern Boot Loader (MBL) - Build & Run Script
+# Facilitates building the UEFI application and launching it in QEMU.
 
-$CARGO = "C:\Users\lilian\.cargo\bin\cargo.exe"
-$QEMU = "C:\Program Files\qemu\qemu-system-x86_64.exe"
-$OVMF = "ovmf/OVMF.fd"
+# --- Configuration ---
+$CARGO_BIN = "C:\Users\lilian\.cargo\bin\cargo.exe"
+$QEMU_BIN = "C:\Program Files\qemu\qemu-system-x86_64.exe"
+$OVMF_PATH = "ovmf/OVMF.fd"
+$ESP_DIR = "target/esp"
+$EFI_BIN = "target/x86_64-unknown-uefi/debug/mbl.efi"
 
-# 1. Build
-Write-Host "--- Building MBL ---" -ForegroundColor Cyan
-& $CARGO build
+# --- Validation ---
+function Test-Dependencies {
+    if (-not (Test-Path $CARGO_BIN)) { throw "Cargo not found at $CARGO_BIN" }
+    if (-not (Test-Path $QEMU_BIN)) { throw "QEMU not found at $QEMU_BIN" }
+    if (-not (Test-Path $OVMF_PATH)) { throw "OVMF firmware not found at $OVMF_PATH" }
+}
+
+# --- Step 1: Build ---
+Write-Host "`n[1/3] Building MBL..." -ForegroundColor Cyan
+Test-Dependencies
+& $CARGO_BIN build
 if ($LASTEXITCODE -ne 0) {
-    Write-Error "Build failed!"
+    Write-Error "Cargo build failed with exit code $LASTEXITCODE"
     exit 1
 }
 
-# 2. Deployment
-$ESP = "target/esp"
-if (-not (Test-Path "$ESP/EFI/BOOT")) { New-Item -ItemType Directory -Path "$ESP/EFI/BOOT" -Force }
-Copy-Item "target/x86_64-unknown-uefi/debug/mbl.efi" "$ESP/EFI/BOOT/BOOTX64.EFI" -Force
+# --- Step 2: Deployment ---
+Write-Host "[2/3] Preparing EFI System Partition (ESP)..." -ForegroundColor Cyan
+$BOOT_DIR = "$ESP_DIR/EFI/BOOT"
+if (-not (Test-Path $BOOT_DIR)) { 
+    New-Item -ItemType Directory -Path $BOOT_DIR -Force | Out-Null 
+}
 
-# 3. Run in QEMU (Headless/Agent Mode)
-Write-Host "--- Launching QEMU ---" -ForegroundColor Cyan
-Write-Host "NOTE: All output is being captured in the terminal." -ForegroundColor Yellow
+# Standard UEFI boot filename for x64
+Copy-Item $EFI_BIN "$BOOT_DIR/BOOTX64.EFI" -Force
 
-# Use -display none and -serial stdio to make it agent-readable
-# We also use -device sga to show the BIOS output if needed, but not necessary for EFI
-& $QEMU -bios $OVMF `
-    -drive "format=raw,file=fat:rw:$ESP" `
+# --- Step 3: Execution ---
+Write-Host "[3/3] Launching QEMU (Headless Serial Mode)..." -ForegroundColor Cyan
+Write-Host "Monitoring output in terminal...`n" -ForegroundColor Yellow
+
+& $QEMU_BIN -bios $OVMF_PATH `
+    -drive "format=raw,file=fat:rw:$ESP_DIR" `
     -net none `
     -nographic `
     -serial stdio `
