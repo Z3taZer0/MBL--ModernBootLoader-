@@ -7,9 +7,11 @@ edition = "2021"
 # Core UEFI abstraction
 uefi = { version = "0.36.1", features = ["alloc", "global_allocator", "logger"] }
 
-# Slint UI Framework (no_std configuration)
+# Slint UI Framework
 slint = { version = "1.15.1", default-features = false, features = ["renderer-software", "unsafe-single-threaded", "compat-1-2", "libm"] }
 
+# Logging
+log = "0.4"
+
 [build-dependencies]
-# Build script for Slint files
 slint-build = "1.15.1"

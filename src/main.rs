@@ -18,17 +18,22 @@ use alloc::rc::Rc;
 slint::include_modules!();
 
 #[panic_handler]
-fn panic(_info: &core::panic::PanicInfo) -> ! {
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    uefi::println!("MBL KERNEL PANIC: {}", info);
     loop {}
 }
 
 #[entry]
 fn main() -> Status {
     // Initialize UEFI services and the global allocator.
-    let _system_table = uefi::helpers::init().expect("Failed to initialize UEFI helpers");
+    uefi::helpers::init().expect("Failed to initialize UEFI helpers");
+    
+    uefi::println!("MBL Phase 2: Graphics Initialization...");
     
     // 1. Initialize Graphics (GOP)
     let graphics = Graphics::init();
+    let (w, h) = graphics.resolution();
+    uefi::println!("GOP Initialized: {}x{}", w, h);
     
     // 2. Initialize Slint Platform
     let platform = Rc::new(UefiPlatform::new(graphics));
@@ -36,10 +41,12 @@ fn main() -> Status {
         .expect("Failed to set Slint platform");
     
     // 3. Instantiate UI
+    uefi::println!("Initializing Slint Application...");
     let ui = MainWindow::new().expect("Failed to create Slint window");
     ui.show().expect("Failed to show Slint window");
     
     // 4. Main Event Loop
+    uefi::println!("Entering Main Render Loop...");
     let mut count = 0;
     loop {
         // Redraw Slint to GOP
@@ -49,7 +56,8 @@ fn main() -> Status {
         uefi::boot::stall(core::time::Duration::from_millis(10));
         
         count += 1;
-        if count > 1000 { // Exit after a while for verification
+        if count > 500 { // Exit after ~5 seconds
+            uefi::println!("MBL Phase 2 verification complete.");
             break;
         }
     }
@@ -57,7 +65,6 @@ fn main() -> Status {
     Status::SUCCESS
 }
 
-/// A simple wrapper to allow Rc<UefiPlatform> to be passed to Slint.
 struct CustomPlatformWrapper(Rc<UefiPlatform>);
 
 impl slint::platform::Platform for CustomPlatformWrapper {

@@ -2277,6 +2277,7 @@ dependencies = [
 name = "mbl"
 version = "0.1.0"
 dependencies = [
+ "log",
  "slint",
  "slint-build",
  "uefi",
