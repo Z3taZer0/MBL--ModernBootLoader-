@@ -1,0 +1,39 @@
+import { Button, VerticalBox } from "std-widgets.slint";
+
+export component MainWindow inherits Window {
+    width: 800px;
+    height: 600px;
+    background: @linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
+
+    VerticalBox {
+        alignment: center;
+        spacing: 20px;
+
+        Text {
+            text: "MBL: Modern Boot Loader";
+            font-size: 32px;
+            font-weight: 700;
+            color: #e94560;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: "Phase 2: Slint + GOP Integration";
+            font-size: 18px;
+            color: #ffffff;
+            opacity: 0.8;
+            horizontal-alignment: center;
+        }
+
+        Rectangle {
+            height: 2px;
+            width: 100px;
+            background: #e94560;
+        }
+
+        Button {
+            text: "Continue to OS Discovery";
+            primary: true;
+        }
+    }
+}

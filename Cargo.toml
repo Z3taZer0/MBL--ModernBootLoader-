@@ -4,5 +4,12 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-uefi = { version = "0.24.0", features = ["alloc"] }
-uefi-services = "0.21.0"
+# Core UEFI abstraction
+uefi = { version = "0.36.1", features = ["alloc", "global_allocator", "logger"] }
+
+# Slint UI Framework (no_std configuration)
+slint = { version = "1.15.1", default-features = false, features = ["renderer-software", "unsafe-single-threaded", "compat-1-2", "libm"] }
+
+[build-dependencies]
+# Build script for Slint files
+slint-build = "1.15.1"

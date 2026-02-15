@@ -1,53 +1,70 @@
 //! # Modern Boot Loader (MBL)
-//!
-//! A premium UEFI bootloader written in Rust, focusing on aesthetics and modularity.
-//! This core module handles the initial UEFI handover and system initialization.
+//! Phase 2: Graphics and Slint Integration.
 
 #![no_main]
 #![no_std]
 
-use uefi::prelude::*;
-use uefi_services::println;
+extern crate alloc;
 
-/// The entry point for the UEFI application.
-///
-/// # Arguments
-/// * `handle`: The firmware-allocated handle for the EFI image.
-/// * `system_table`: A pointer to the EFI System Table.
+mod gop;
+mod platform;
+
+use uefi::prelude::*;
+use crate::gop::Graphics;
+use crate::platform::{UefiPlatform, render};
+use alloc::rc::Rc;
+
+// Pull in the generated Slint UI
+slint::include_modules!();
+
+#[panic_handler]
+fn panic(_info: &core::panic::PanicInfo) -> ! {
+    loop {}
+}
+
 #[entry]
-fn main(_handle: Handle, mut system_table: SystemTable<Boot>) -> Status {
-    // Initialize the UEFI services (logging, memory allocation, etc.)
-    uefi_services::init(&mut system_table).unwrap();
+fn main() -> Status {
+    // Initialize UEFI services and the global allocator.
+    let _system_table = uefi::helpers::init().expect("Failed to initialize UEFI helpers");
     
-    // Clear the screen to provide a clean slate for the bootloader UI
-    system_table.stdout().clear().unwrap();
+    // 1. Initialize Graphics (GOP)
+    let graphics = Graphics::init();
     
-    display_greeting();
+    // 2. Initialize Slint Platform
+    let platform = Rc::new(UefiPlatform::new(graphics));
+    slint::platform::set_platform(alloc::boxed::Box::new(CustomPlatformWrapper(platform.clone())))
+        .expect("Failed to set Slint platform");
     
-    // For Phase 1, we exit after a short delay for verification
-    wait_for_verification(&system_table);
+    // 3. Instantiate UI
+    let ui = MainWindow::new().expect("Failed to create Slint window");
+    ui.show().expect("Failed to show Slint window");
+    
+    // 4. Main Event Loop
+    let mut count = 0;
+    loop {
+        // Redraw Slint to GOP
+        render(&platform);
+        
+        // Minor delay
+        uefi::boot::stall(core::time::Duration::from_millis(10));
+        
+        count += 1;
+        if count > 1000 { // Exit after a while for verification
+            break;
+        }
+    }
     
     Status::SUCCESS
 }
 
-/// Displays the MBL splash greeting in the console.
-fn display_greeting() {
-    println!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-    println!("  MBL: Modern Boot Loader Starting...");
-    println!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-    println!();
-    println!("Status: UEFI environment initialized successfully.");
-    println!("Action: Initializing graphics drivers (Phase 2)...");
-}
+/// A simple wrapper to allow Rc<UefiPlatform> to be passed to Slint.
+struct CustomPlatformWrapper(Rc<UefiPlatform>);
 
-/// Stalls the processor for a fixed duration to allow for verification.
-///
-/// # Arguments
-/// * `system_table`: Reference to the EFI system table for boot services access.
-fn wait_for_verification(system_table: &SystemTable<Boot>) {
-    const FIVE_SECONDS_IN_MICROSECONDS: u64 = 5_000_000;
-    
-    system_table.boot_services().stall(FIVE_SECONDS_IN_MICROSECONDS as usize);
+impl slint::platform::Platform for CustomPlatformWrapper {
+    fn create_window_adapter(&self) -> Result<alloc::rc::Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+        self.0.create_window_adapter()
+    }
+    fn duration_since_start(&self) -> core::time::Duration {
+        self.0.duration_since_start()
+    }
 }
-
-// Note: #[panic_handler] is provided by the `uefi-services` crate.
