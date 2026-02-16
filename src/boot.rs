@@ -106,8 +106,6 @@ impl BootManager {
             let info = file_handle.get_info::<FileInfo>(&mut info_buf).map_err(|_| Status::ABORTED)?;
             let file_size = info.file_size();
 
-            uefi::println!("MBL: Loading {} bytes...", file_size);
-            
             let mut file_buffer = alloc::vec![0u8; file_size as usize];
             file_handle.read(&mut file_buffer).map_err(|_| Status::ABORTED)?;
 
@@ -119,7 +117,7 @@ impl BootManager {
             
             let image_handle = uefi::boot::load_image(parent_image_handle, load_source)?;
             
-            uefi::println!("MBL: Image loaded. Starting execution...");
+            uefi::println!("MBL: Launching {}...", path);
             uefi::boot::start_image(image_handle)?;
             
             Ok(Status::SUCCESS)
@@ -128,7 +126,7 @@ impl BootManager {
         match inner_boot() {
             Ok(s) => s,
             Err(e) => {
-                uefi::println!("MBL: Boot error: {:?}", e);
+                uefi::println!("MBL ERROR: Failed to boot {}: {:?}", path, e);
                 e.status()
             }
         }

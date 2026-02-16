@@ -87,19 +87,14 @@ fn main() -> Status {
 
     ui.show().expect("Failed to show Slint window");
     
-    // 4. Initialize Stdin Protocol (Keyboard)
+    // 4. Initialize Input
     let stdin_handle = uefi::boot::get_handle_for_protocol::<Input>()
-        .expect("Failed to locate Input protocol (stdin)");
+        .expect("Failed to locate Input protocol");
     let mut stdin = uefi::boot::open_protocol_exclusive::<Input>(stdin_handle)
         .expect("Failed to open Input protocol");
 
-    // 5. Main Event Loop
-    uefi::println!("MBL: Starting render loop (60 FPS)...");
-    let delta = core::time::Duration::from_millis(16); // ~60 FPS target
-    
-    // Optional: Implement Auto-boot timeout logic here if desired
-    // For now, we respect the config loading but stick to manual selection
-    // to strictly follow the "Personalize" request which usually implies *visual* or *content* changes first.
+    // 5. Main Loop
+    let delta = core::time::Duration::from_millis(16); // ~60 FPS
     
     loop {
         // A. Tick Layout/Animations

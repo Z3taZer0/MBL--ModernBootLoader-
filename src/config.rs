@@ -38,30 +38,25 @@ impl Default for Config {
     }
 }
 
+pub const CONFIG_PATH: &str = "EFI\\MBL\\config.json";
+
+/// Loads the MBL configuration from the default path.
+/// If the configuration is missing or invalid, returns a default configuration.
 pub fn load_config() -> Config {
-    let path = "EFI\\MBL\\config.json";
-    uefi::println!("MBL: Attempting to load config from {}", path);
-
-    match read_file_to_string(path) {
+    match read_file_to_string(CONFIG_PATH) {
         Ok(content) => {
-            uefi::println!("MBL: Config file read, length: {} chars", content.len());
-            // Debug print first 50 chars
-            let debug_snipped = if content.len() > 50 { &content[0..50] } else { &content };
-            uefi::println!("MBL: Content start: {}", debug_snipped);
-
             match serde_json::from_str::<Config>(&content) {
-                Ok(config) => {
-                    uefi::println!("MBL: JSON parsed successfully.");
-                    config
-                },
+                Ok(config) => config,
                 Err(e) => {
-                    uefi::println!("MBL: JSON parse error: {:?}", e);
+                    uefi::println!("MBL ERROR: Failed to parse config.json: {:?}", e);
                     Config::default()
                 }
             }
         },
         Err(status) => {
-            uefi::println!("MBL: Failed to read config file: {:?}", status);
+            if status.status() != Status::NOT_FOUND {
+                uefi::println!("MBL ERROR: Failed to read config file: {:?}", status);
+            }
             Config::default()
         }
     }
