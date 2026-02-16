@@ -1,3 +1,8 @@
+export struct BootOption {
+    name: string,
+    path: string,
+}
+
 import { Button, VerticalBox, HorizontalBox } from "std-widgets.slint";
 
 import "./Outfit-Medium.ttf";
@@ -86,6 +91,12 @@ export component MainWindow inherits Window {
     height: 768px;
     background: #0d1117; 
 
+    in-out property <[BootOption]> boot-options: [
+        { name: "Scanning...", path: "" }
+    ];
+    
+    callback boot-selected(string);
+
     // Top Bar
     Rectangle {
         y: 0;
@@ -105,7 +116,7 @@ export component MainWindow inherits Window {
             }
             Rectangle {} // Spacer
             Text {
-                text: "04:20 PM  —  V0.13.2";
+                text: "04:20 PM  -  V0.13.2";
                 font-size: 11px;
                 color: #ffffff;
                 opacity: 0.6;
@@ -162,17 +173,12 @@ export component MainWindow inherits Window {
             spacing: 12px;
             alignment: center;
 
-            OSCard {
-                title: "Windows";
-                subtitle: "MICROSOFT WINDOWS 11 PRO";
-            }
-            OSCard {
-                title: "Linux";
-                subtitle: "ARCH LINUX (5.15.0-LTS)";
-            }
-            OSCard {
-                title: "BIOS/UEFI";
-                subtitle: "FIRMWARE SETTINGS";
+            for option[i] in root.boot-options : OSCard {
+                title: option.name;
+                subtitle: option.path;
+                clicked => {
+                    root.boot-selected(option.path);
+                }
             }
         }
     }

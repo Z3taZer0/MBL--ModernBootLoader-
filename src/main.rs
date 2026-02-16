@@ -1,5 +1,5 @@
 //! # Modern Boot Loader (MBL)
-//! Phase 2: Refined UI & Animations.
+//! Phase 3: OS Discovery & Chainloading.
 //!
 //! Main entry point orchestrating UEFI boot services, graphics, and the UI loop.
 
@@ -9,20 +9,22 @@
 extern crate alloc;
 
 // --- Modules ---
+mod boot;
 mod gop;
 mod input;
 mod platform;
 mod ui;
 
 // --- Imports ---
-use alloc::{boxed::Box, rc::Rc};
-use slint::{platform::WindowAdapter, ComponentHandle};
+use alloc::{boxed::Box, rc::Rc, vec::Vec};
+use slint::ComponentHandle;
 use uefi::prelude::*;
 use uefi::proto::console::text::Input;
 
+use crate::boot::BootManager;
 use crate::gop::Graphics;
 use crate::platform::{CustomPlatformWrapper, UefiPlatform, render};
-use crate::ui::MainWindow; // Slint UI defined in ui.rs
+use crate::ui::{MainWindow, BootOption};
 
 /// Panic Handler: Prints panic info to serial/console then hangs.
 #[panic_handler]
@@ -55,6 +57,33 @@ fn main() -> Status {
     // 3. Instantiate UI
     uefi::println!("MBL: Creating boot menu interface...");
     let ui = MainWindow::new().expect("Failed to create Slint window");
+    
+    // 3a. Scan for Boot Entries
+    uefi::println!("MBL: Scanning for bootloaders...");
+    let entries = BootManager::scan();
+    
+    // 3b. Populate UI Model
+    let ui_options: Vec<BootOption> = entries.iter().map(|e| e.clone().into()).collect();
+    let model = alloc::rc::Rc::new(slint::VecModel::from(ui_options));
+    ui.set_boot_options(model.into());
+
+    // 3c. Handle Boot Selection
+    // We don't use the ui handle inside the callback in this simple flow, 
+    // as we just print and boot.
+    let _ui_handle = ui.as_weak();
+    ui.on_boot_selected(move |path| {
+        let path_str = path.as_str();
+        uefi::println!("MBL: User selected: {}", path_str);
+        
+        // This is a blocking call that might never return if boot succeeds
+        let status = BootManager::load_and_start_image(path_str);
+        
+        if status != Status::SUCCESS {
+            uefi::println!("MBL: Boot failed: {:?}", status);
+            // In a real app, we might show a popup here
+        }
+    });
+
     ui.show().expect("Failed to show Slint window");
     
     // 4. Initialize Stdin Protocol (Keyboard)

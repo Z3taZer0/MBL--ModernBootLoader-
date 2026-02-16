@@ -33,3 +33,9 @@ ovmf/*.fd
 .vscode/
 .idea/
 *.rs.bk
+
+# Logs and Temp Build Files
+*.log
+build_*.txt
+mbl_*.txt
+

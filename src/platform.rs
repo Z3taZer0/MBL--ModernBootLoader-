@@ -2,7 +2,7 @@
 //!
 //! Bridges the Slint UI framework with the UEFI Graphics Output Protocol.
 
-use alloc::{rc::Rc, boxed::Box, vec::Vec};
+use alloc::{rc::Rc, vec::Vec};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, LineBufferProvider};
 use slint::platform::{Platform, WindowAdapter};
 use crate::gop::Graphics;
