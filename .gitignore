@@ -1,30 +1,25 @@
-# --- Rust / Cargo ---
+# --- Rust & Cargo ---
 /target
 /Cargo.lock
+**/*.rs.bk
 
-# --- Build Logs / Temporary ---
+# --- Logs & Temporary Files ---
 /.logs/
-build_error.txt
-build_msg*.txt
-mbl_*.txt
 *.log
+*.txt
+!README.md
+!SECURE_BOOT.md
 
-# --- Firmware / Emulator ---
+# --- Firmware & Emulator ---
 ovmf/*.fd
 
-# --- Agent / AI Context ---
-/.agent
-/.gemini
-# /.gsd (Removed from ignore to allow mapping docs)
-
-
-# --- Editor / OS ---
+# --- IDEs & OS ---
 .vscode/
 .idea/
-*.rs.bk
+.DS_Store
+Thumbs.db
 
-# Logs and Temp Build Files
-*.log
-build_*.txt
-mbl_*.txt
-
+# --- AI & Agent Context ---
+/.agent
+/.gemini
+# /.gsd is kept for mapping documentation
