@@ -6,6 +6,11 @@
 
 ## Accomplishments
 
+- **Phase 6 Complete**: Automated "Zero-Risk" USB deployment and Secure Boot support.
+- **Release Optimization**: Significantly reduced binary size using LTO and 'z' level optimization in `Cargo.toml`.
+- **Deployment Script**: Created `deploy_usb.ps1` for safe external testing.
+- **Secure Boot**: Added `SECURE_BOOT.md` guide and Shim-compatible deployment logic.
+
 - **Graphics (GOP)**:
   - Successfully initialized UEFI GOP.
   - Implemented automatic resolution switching.
