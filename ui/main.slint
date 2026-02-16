@@ -13,209 +13,228 @@ component OSCard inherits Rectangle {
     in property <bool> active: false;
     callback clicked;
 
-    height: 80px;
-    width: 450px;
-    background: focus-scope.has-focus ? #ffffff15 : #ffffff08;
-    border-radius: 40px;
-    border-width: 1px;
-    border-color: focus-scope.has-focus ? #58a6ff55 : #ffffff10;
+    height: 95px;
+    width: 700px;
     
-    animate background { duration: 150ms; }
-    animate border-color { duration: 150ms; }
+    background: active ? #23863620 : #00000080;
+    border-radius: 8px;
+    border-width: active ? 2px : 1px;
+    border-color: active ? #238636 : #ffffff10;
 
+    if active : Rectangle {
+        x: 0;
+        width: 4px;
+        height: 60%;
+        y: (parent.height - self.height) / 2;
+        background: #238636;
+        border-radius: 2px;
+    }
+
+    HorizontalLayout {
+        padding-left: 35px;
+        padding-right: 35px;
+        spacing: 30px;
+
+        Rectangle {
+            width: 48px;
+            height: 48px;
+            background: active ? #23863630 : #ffffff08;
+            border-radius: 8px;
+            
+            Text {
+                text: active ? "▶" : "•"; 
+                font-size: 18px;
+                color: active ? #2ea043 : #ffffff20;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                font-size: 22px;
+                font-weight: 700;
+                color: active ? #ffffff : #ffffffb0;
+            }
+            Text {
+                text: root.subtitle;
+                font-size: 11px;
+                color: #ffffff;
+                opacity: 0.3;
+            }
+        }
+
+        Rectangle {} // Filler
+
+        if active : Text {
+            text: "READY";
+            font-size: 10px;
+            font-weight: 900;
+            color: #2ea043;
+            vertical-alignment: center;
+            letter-spacing: 2px;
+        }
+
+        Text {
+            text: "ENTER";
+            font-size: 11px;
+            color: active ? #2ea043 : #ffffff;
+            opacity: active ? 1.0 : 0.05;
+            vertical-alignment: center;
+            font-weight: 800;
+        }
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    default-font-family: "Outfit";
+    // REMOVED FIXED WIDTH/HEIGHT TO BE FULL-SCREEN RESPONSIVE
+    background: #000000;
+
+    // PROCEDURAL BACKGROUND (Full Screen aware)
+    Rectangle {
+        width: 100%; height: 100%;
+        background: @linear-gradient(180deg, #0d1117 0%, #010409 100%);
+    }
+
+    // Modern Border Grid (Adapts to screen)
+    Rectangle {
+        width: 100%; height: 100%;
+        opacity: 0.1;
+        Rectangle { x: 30px; width: 1px; height: 100%; background: #ffffff15; }
+        Rectangle { x: parent.width - 30px; width: 1px; height: 100%; background: #ffffff15; }
+        Rectangle { y: 30px; width: 100%; height: 1px; background: #ffffff15; }
+        Rectangle { y: parent.height - 30px; width: 100%; height: 1px; background: #ffffff15; }
+    }
+
+    in-out property <[BootOption]> boot-options: [];
+    in-out property <int> selected-index: 0;
+    in-out property <bool> loading: false;
+    
+    callback boot-selected(string);
+
+    forward-focus: focus-scope;
     focus-scope := FocusScope {
         key-pressed(event) => {
-            if (event.text == "\n") {
-                root.clicked();
+            if (event.text == "UpArrow") {
+                root.selected-index = Math.max(0, root.selected-index - 1);
+                return accept;
+            }
+            if (event.text == "DownArrow") {
+                root.selected-index = Math.min(root.boot-options.length - 1, root.selected-index + 1);
+                return accept;
+            }
+            if (event.text == "Return" || event.text == "\n") {
+                if (root.boot-options.length > root.selected-index) {
+                    root.loading = true;
+                    root.boot-selected(root.boot-options[root.selected-index].path);
+                }
+                return accept;
+            }
+            if (event.text == "Escape") {
+                root.boot-selected("sys:reboot");
                 return accept;
             }
             return reject;
         }
     }
 
-    HorizontalBox {
-        padding-left: 20px;
-        padding-right: 30px;
-        spacing: 15px;
-        alignment: center;
+    // MAIN UI
+    VerticalLayout {
+        // Adapt to fill
+        width: 100%; height: 100%;
 
-        // Icon placeholder circle
+        // HEADER
         Rectangle {
-            width: 45px;
-            height: 45px;
-            background: #ffffff10;
-            border-radius: 22.5px;
-            
-            Text {
-                text: "#"; 
-                font-size: 20px;
-                color: focus-scope.has-focus ? #58a6ff : #ffffff;
-            }
-        }
-
-        VerticalBox {
-            alignment: center;
-            spacing: 0px;
-            Text {
-                text: root.title;
-                font-size: 18px;
-                font-weight: 700;
-                color: #ffffff;
-            }
-            Text {
-                text: root.subtitle;
-                font-size: 12px;
-                color: #ffffff;
-                opacity: 0.5;
-            }
-        }
-
-        Rectangle {} // Spacer
-
-        Text {
-            text: ">";
-            font-size: 18px;
-            color: #ffffff;
-            opacity: 0.3;
-        }
-    }
-
-    TouchArea {
-        clicked => { focus-scope.focus(); root.clicked(); }
-    }
-}
-
-export component MainWindow inherits Window {
-    default-font-family: "Outfit";
-    width: 1024px;
-    height: 768px;
-    background: #0d1117; 
-
-    in-out property <[BootOption]> boot-options: [
-        { name: "Scanning...", path: "" }
-    ];
-    
-    callback boot-selected(string);
-
-    // Top Bar
-    Rectangle {
-        y: 0;
-        width: 100%;
-        height: 60px;
-        
-        HorizontalBox {
-            padding-left: 30px;
-            padding-right: 30px;
-            Text {
-                text: "O SYSTEM READY";
-                font-size: 11px;
-                font-weight: 600;
-                color: #ffffff;
-                opacity: 0.6;
-                vertical-alignment: center;
-            }
-            Rectangle {} // Spacer
-            Text {
-                text: "04:20 PM  -  V0.13.2";
-                font-size: 11px;
-                color: #ffffff;
-                opacity: 0.6;
-                vertical-alignment: center;
-            }
-        }
-    }
-
-    // Main Content
-    VerticalBox {
-        alignment: center;
-        spacing: 40px;
-
-        // Logo Section
-        VerticalBox {
-            spacing: 10px;
-            alignment: center;
-            
-            Rectangle {
-                width: 64px;
-                height: 64px;
-                background: #ffffff08;
-                border-radius: 12px;
-                border-width: 1px;
-                border-color: #ffffff15;
-                
+            height: 100px;
+            background: #00000090;
+            HorizontalLayout {
+                padding-left: 60px; padding-right: 60px;
                 Text {
-                    text: ">_";
-                    font-size: 24px;
-                    color: #58a6ff;
-                    font-weight: 800;
+                    text: root.loading ? "PREPARING BOOT..." : "MBL SECURE BOOT v1.0.6";
+                    font-size: 14px; font-weight: 900; color: #58a6ff;
+                    vertical-alignment: center; letter-spacing: 2px;
                 }
-            }
-
-            Text {
-                text: "MBL";
-                font-size: 20px;
-                font-weight: 800;
-                color: #ffffff;
-                horizontal-alignment: center;
-            }
-
-            Text {
-                text: "Select an operating system to begin";
-                font-size: 13px;
-                color: #ffffff;
-                opacity: 0.5;
-                horizontal-alignment: center;
-            }
-        }
-
-        // OS List
-        VerticalBox {
-            spacing: 12px;
-            alignment: center;
-
-            for option[i] in root.boot-options : OSCard {
-                title: option.name;
-                subtitle: option.path;
-                clicked => {
-                    root.boot-selected(option.path);
+                Rectangle {}
+                Text {
+                    text: "ENCRYPTION ACTIVE"; font-size: 11px; color: #58ff8c;
+                    vertical-alignment: center; font-weight: 800; opacity: 0.9;
                 }
             }
         }
-    }
 
-    // Bottom Section
-    Rectangle {
-        y: parent.height - 100px;
-        width: 100%;
-        
-        VerticalBox {
-            spacing: 20px;
+        // CENTER COLUMN (Always perfectly centered)
+        VerticalLayout {
+            // Take all remaining height
+            vertical-stretch: 1;
             alignment: center;
+            spacing: 80px;
 
-            // Settings Button
-            Rectangle {
-                width: 120px;
-                height: 36px;
-                background: #ffffff08;
-                border-radius: 18px;
-                border-width: 1px;
-                border-color: #ffffff10;
-                
-                HorizontalBox {
-                    alignment: center;
-                    spacing: 8px;
-                    Text { text: "S"; color: #ffffff; opacity: 0.7; }
-                    Text { text: "Settings"; font-size: 12px; color: #ffffff; opacity: 0.8; }
-                }
-            }
-
-            // Power Icons
-            HorizontalBox {
+            // Brand Section
+            VerticalLayout {
                 spacing: 25px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 90px; height: 90px;
+                        background: #ffffff05; border-radius: 12px;
+                        border-width: 1px; border-color: #58a6ff40;
+                        Text { text: ">_"; font-size: 36px; color: #58a6ff; font-weight: 900; }
+                    }
+                }
+                Text {
+                    text: "MODERN BOOT LOADER";
+                    font-size: 42px; font-weight: 900; color: white;
+                    horizontal-alignment: center; letter-spacing: 6px;
+                }
+            }
+
+            // Entries (Centered)
+            HorizontalLayout {
                 alignment: center;
-                Text { text: "?"; font-size: 18px; color: #ffffff; opacity: 0.4; }
-                Text { text: "X"; font-size: 18px; color: #ff5555; opacity: 0.8; }
-                Text { text: "R"; font-size: 18px; color: #ffffff; opacity: 0.4; }
+                VerticalLayout {
+                    spacing: 16px;
+                    for option[i] in root.boot-options : OSCard {
+                        title: option.name;
+                        subtitle: option.path;
+                        active: root.selected-index == i;
+                        clicked => {
+                            root.selected-index = i;
+                            root.loading = true;
+                            root.boot-selected(option.path);
+                        }
+                    }
+                }
+            }
+        }
+
+        // FOOTER
+        Rectangle {
+            height: 90px;
+            background: #00000090;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 70px;
+                HorizontalLayout {
+                    spacing: 15px;
+                    Text { text: "↑↓"; color: #58a6ff; font-weight: 900; font-size: 16px; }
+                    Text { text: "NAVIGATE"; font-size: 12px; color: white; opacity: 0.5; vertical-alignment: center; letter-spacing: 1px; }
+                }
+                HorizontalLayout {
+                    spacing: 15px;
+                    Text { text: "ENTER"; color: #58a6ff; font-weight: 900; font-size: 16px; }
+                    Text { text: "BOOT SYSTEM"; font-size: 12px; color: white; opacity: 0.5; vertical-alignment: center; letter-spacing: 1px; }
+                }
+                HorizontalLayout {
+                    spacing: 15px;
+                    Text { text: "ESC"; color: #ff5555; font-weight: 900; font-size: 16px; }
+                    Text { text: "RESTART"; font-size: 12px; color: white; opacity: 0.5; vertical-alignment: center; letter-spacing: 1px; }
+                }
             }
         }
     }
