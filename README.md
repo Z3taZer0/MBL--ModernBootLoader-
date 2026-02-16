@@ -63,12 +63,29 @@ To test MBL on real hardware without risk to your internal OS:
 
 Follow the prompts to select your USB drive (standard partition or Ventoy).
 
+### Internal Drive Installation (Direct Boot)
+
+To install MBL directly on your system's EFI partition and make it the default bootloader:
+
+1. Open **PowerShell or CMD as Administrator**.
+2. Run the deployment script:
+   ```powershell
+   ./deploy_internal.ps1
+   ```
+   This script will mount your EFI partition (e.g., to `Z:`), copy the binaries, and register MBL as the primary boot entry in your UEFI Firmware.
+
 ### Manual Installation
 
-1. Format a USB stick as **FAT32**.
+1. Format a USB stick or partition as **FAT32**.
 2. Create the directory structure: `EFI/BOOT`.
 3. Copy `mbl.efi` to `EFI/BOOT/BOOTX64.EFI`.
 4. (Optional) Create configuration at `EFI/MBL/config.json`.
+
+## 🎨 UI Customization
+
+**Status**: An official customization tool/software is planned for a future release to allow easy theme and icon tweaking.
+
+For the determined users: You can currently customize the UI by modifying `ui/main.slint` and rebuilding the project. Note that this requires a working Rust toolchain.
 
 ## ⚙️ Configuration
 
