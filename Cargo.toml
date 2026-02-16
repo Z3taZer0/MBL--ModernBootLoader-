@@ -17,3 +17,9 @@ serde_json = { version = "1.0.149", default-features = false, features = ["alloc
 
 [build-dependencies]
 slint-build = "1.15.1"
+
+[profile.release]
+lto = true
+opt-level = 'z'
+panic = 'abort'
+strip = true
