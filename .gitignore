@@ -22,3 +22,6 @@ Thumbs.db
 /.agent
 /.gemini
 # /.gsd is kept for mapping documentation
+
+/RELEASES
+assets/.PNG

@@ -17,6 +17,7 @@ mod input;
 mod platform;
 mod ui;
 mod util;
+mod icons;
 
 // --- Imports ---
 use alloc::{boxed::Box, rc::Rc, vec::Vec};

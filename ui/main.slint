@@ -1,7 +1,7 @@
 export struct BootOption {
     name: string,
     path: string,
-    icon: string,
+    icon: image,
 }
 
 import { Button, VerticalBox, HorizontalBox } from "std-widgets.slint";
@@ -11,7 +11,7 @@ import "./Outfit-Medium.ttf";
 component OSCard inherits Rectangle {
     in-out property <string> title;
     in-out property <string> subtitle;
-    in property <string> icon;
+    in property <image> icon;
     in property <bool> active: false;
     callback clicked;
 
@@ -38,12 +38,11 @@ component OSCard inherits Rectangle {
                 border-width: 1px;
                 border-color: active ? #3b82f640 : #ffffff05;
                 
-                Text {
-                    text: root.icon; 
-                    font-size: 20px;
-                    color: active ? #3b82f6 : #ffffff30;
-                    vertical-alignment: center;
-                    horizontal-alignment: center;
+                Image {
+                    source: root.icon;
+                    width: 32px;
+                    height: 32px;
+                    image-fit: contain;
                 }
             }
         }

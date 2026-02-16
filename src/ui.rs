@@ -5,26 +5,29 @@
 
 slint::include_modules!();
 
-// Map Rust struct to Slint struct
+use crate::icons::{get_icon, IconType};
+
+// Map Rust struct to Slint struct with graphical icons
 impl From<crate::boot::BootEntry> for BootOption {
     fn from(entry: crate::boot::BootEntry) -> Self {
         let name_lower = entry.name.to_lowercase();
-        let icon = if name_lower.contains("windows") {
-            "❖" // Standard Windows-like symbol
-        } else if name_lower.contains("linux") || name_lower.contains("garuda") {
-            "🐧" // Linux penguin
+        
+        let icon_type = if name_lower.contains("windows") {
+            IconType::Windows
+        } else if name_lower.contains("garuda") {
+            IconType::Garuda
+        } else if name_lower.contains("linux") {
+            IconType::Linux
         } else if name_lower.contains("reboot") || name_lower.contains("restart") {
-            "↻" // Refresh/Reboot
-        } else if name_lower.contains("setup") || name_lower.contains("bios") {
-            "⚙" // Gear for settings
+            IconType::Reboot
         } else {
-            "◈" // Generic diamond
+            IconType::Fallback
         };
 
         BootOption {
             name: entry.name.into(),
             path: entry.path.into(),
-            icon: icon.into(),
+            icon: get_icon(icon_type),
         }
     }
 }
