@@ -3,23 +3,11 @@
 /Cargo.lock
 
 # --- Build Logs / Temporary ---
+/.logs/
 build_error.txt
-build_msg.txt
-build_msg_lld.txt
-build_msg_gnu.txt
-build_msg_final.txt
-build_msg_final_stb.txt
-build_msg_final_stb2.txt
-build_msg_no_args.txt
-build_msg_no_args2.txt
-build_msg_simple.txt
-build_msg_stb.txt
-build_msg_vcvars.txt
-mbl_output.txt
-results.txt
-target/msvc_env.txt
-target/msvc_env_utf8.txt
-uefi_debug.log
+build_msg*.txt
+mbl_*.txt
+*.log
 
 # --- Firmware / Emulator ---
 ovmf/*.fd
