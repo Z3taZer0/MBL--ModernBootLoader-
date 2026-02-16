@@ -6,9 +6,6 @@
 use alloc::{string::String, vec::Vec};
 use serde::Deserialize;
 use uefi::prelude::*;
-use uefi::CStr16;
-use uefi::proto::media::file::{File, FileAttribute, FileMode, FileInfo};
-use uefi::proto::media::fs::SimpleFileSystem;
 
 /// Represents the global configuration for the Modern Boot Loader.
 #[derive(Clone, Debug, Deserialize)]
@@ -51,7 +48,7 @@ pub const CONFIG_PATH: &str = "EFI\\MBL\\config.json";
 /// 
 /// If the file is missing or corrupt, it returns the `Default` configuration.
 pub fn load_config() -> Config {
-    match read_file_to_string(CONFIG_PATH) {
+    match crate::util::read_file_to_string(CONFIG_PATH) {
         Ok(content) => {
             match serde_json::from_str::<Config>(&content) {
                 Ok(config) => config,
@@ -68,30 +65,4 @@ pub fn load_config() -> Config {
             Config::default()
         }
     }
-}
-
-/// Internal helper to read a file's raw bytes and convert them to a Rust String.
-fn read_file_to_string(path: &str) -> uefi::Result<String> {
-    let handle = uefi::boot::get_handle_for_protocol::<SimpleFileSystem>()?;
-    let mut fs = uefi::boot::open_protocol_exclusive::<SimpleFileSystem>(handle)?;
-    let mut root = fs.open_volume()?;
-
-    let mut path_buf = [0u16; 256];
-    let filename = CStr16::from_str_with_buf(path, &mut path_buf)
-        .map_err(|_| Status::INVALID_PARAMETER)?;
-
-    let file = root.open(filename, FileMode::Read, FileAttribute::empty())
-        .map_err(|e| uefi::Error::from(e.status()))?;
-
-    let mut file_handle = file.into_regular_file().ok_or(Status::NOT_FOUND)?;
-
-    let mut info_buf = [0u8; 1024];
-    let info = file_handle.get_info::<FileInfo>(&mut info_buf)
-        .map_err(|_| Status::ABORTED)?;
-    let size = info.file_size() as usize;
-
-    let mut buffer = alloc::vec![0u8; size];
-    file_handle.read(&mut buffer).map_err(|_| Status::ABORTED)?;
-
-    String::from_utf8(buffer).map_err(|_| Status::INVALID_PARAMETER.into())
 }
