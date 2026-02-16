@@ -2278,6 +2278,8 @@ name = "mbl"
 version = "0.1.0"
 dependencies = [
  "log",
+ "serde",
+ "serde_json",
  "slint",
  "slint-build",
  "uefi",

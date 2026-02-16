@@ -1,5 +1,5 @@
 //! # Modern Boot Loader (MBL)
-//! Phase 3: OS Discovery & Chainloading.
+//! Phase 4: Polish & Configuration.
 //!
 //! Main entry point orchestrating UEFI boot services, graphics, and the UI loop.
 
@@ -10,6 +10,7 @@ extern crate alloc;
 
 // --- Modules ---
 mod boot;
+mod config; // New Config Module
 mod gop;
 mod input;
 mod platform;
@@ -22,6 +23,7 @@ use uefi::prelude::*;
 use uefi::proto::console::text::Input;
 
 use crate::boot::BootManager;
+use crate::config::load_config;
 use crate::gop::Graphics;
 use crate::platform::{CustomPlatformWrapper, UefiPlatform, render};
 use crate::ui::{MainWindow, BootOption};
@@ -50,7 +52,6 @@ fn main() -> Status {
     uefi::println!("MBL: Setting up UI platform...");
     let platform = Rc::new(UefiPlatform::new(graphics));
     
-    // Use the CustomPlatformWrapper to interface with Slint
     slint::platform::set_platform(Box::new(CustomPlatformWrapper(platform.clone())))
         .expect("Failed to set Slint platform");
     
@@ -58,29 +59,29 @@ fn main() -> Status {
     uefi::println!("MBL: Creating boot menu interface...");
     let ui = MainWindow::new().expect("Failed to create Slint window");
     
-    // 3a. Scan for Boot Entries
+    // 3a. Load Config
+    uefi::println!("MBL: Loading configuration...");
+    let config = load_config();
+    uefi::println!("MBL: Config loaded. Timeout: {}s", config.timeout);
+
+    // 3b. Scan for Boot Entries
     uefi::println!("MBL: Scanning for bootloaders...");
-    let entries = BootManager::scan();
+    let entries = BootManager::scan(Some(&config));
     
-    // 3b. Populate UI Model
+    // 3c. Populate UI Model
     let ui_options: Vec<BootOption> = entries.iter().map(|e| e.clone().into()).collect();
     let model = alloc::rc::Rc::new(slint::VecModel::from(ui_options));
     ui.set_boot_options(model.into());
 
-    // 3c. Handle Boot Selection
-    // We don't use the ui handle inside the callback in this simple flow, 
-    // as we just print and boot.
+    // 3d. Handle Boot Selection
     let _ui_handle = ui.as_weak();
     ui.on_boot_selected(move |path| {
         let path_str = path.as_str();
         uefi::println!("MBL: User selected: {}", path_str);
         
-        // This is a blocking call that might never return if boot succeeds
         let status = BootManager::load_and_start_image(path_str);
-        
         if status != Status::SUCCESS {
             uefi::println!("MBL: Boot failed: {:?}", status);
-            // In a real app, we might show a popup here
         }
     });
 
@@ -95,6 +96,10 @@ fn main() -> Status {
     // 5. Main Event Loop
     uefi::println!("MBL: Starting render loop (60 FPS)...");
     let delta = core::time::Duration::from_millis(16); // ~60 FPS target
+    
+    // Optional: Implement Auto-boot timeout logic here if desired
+    // For now, we respect the config loading but stick to manual selection
+    // to strictly follow the "Personalize" request which usually implies *visual* or *content* changes first.
     
     loop {
         // A. Tick Layout/Animations

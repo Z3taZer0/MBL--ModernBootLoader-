@@ -7,7 +7,6 @@ use uefi::{
     },
     CStr16,
 };
-use core::fmt::Write;
 
 pub const PATH_WINDOWS: &str = "EFI\\Microsoft\\Boot\\bootmgfw.efi";
 pub const PATH_LINUX_GRUB: &str = "EFI\\GRUB\\grubx64.efi";
@@ -24,9 +23,10 @@ pub struct BootManager;
 
 impl BootManager {
     /// Scans the ESP for known bootloaders.
-    pub fn scan() -> Vec<BootEntry> {
+    pub fn scan(config: Option<&crate::config::Config>) -> Vec<BootEntry> {
         let mut entries = Vec::new();
 
+        // 1. Auto-Scan (Standard)
         if let Ok(handle) = uefi::boot::get_handle_for_protocol::<SimpleFileSystem>() {
             if let Ok(mut fs) = uefi::boot::open_protocol_exclusive::<SimpleFileSystem>(handle) {
                 if let Ok(mut root) = fs.open_volume() {
@@ -46,6 +46,16 @@ impl BootManager {
                         }
                     }
                 }
+            }
+        }
+        
+        // 2. Add Config Entries if available
+        if let Some(cfg) = config {
+            for entry in &cfg.custom_entries {
+                entries.push(BootEntry {
+                    name: entry.name.clone(),
+                    path: entry.path.clone(),
+                });
             }
         }
         
