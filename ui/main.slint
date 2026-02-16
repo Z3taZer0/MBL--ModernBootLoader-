@@ -1,6 +1,7 @@
 export struct BootOption {
     name: string,
     path: string,
+    icon: string,
 }
 
 import { Button, VerticalBox, HorizontalBox } from "std-widgets.slint";
@@ -10,79 +11,106 @@ import "./Outfit-Medium.ttf";
 component OSCard inherits Rectangle {
     in-out property <string> title;
     in-out property <string> subtitle;
+    in property <string> icon;
     in property <bool> active: false;
     callback clicked;
 
-    height: 95px;
-    width: 700px;
+    height: 80px;
+    width: 680px;
     
-    background: active ? #23863620 : #00000080;
-    border-radius: 8px;
-    border-width: active ? 2px : 1px;
-    border-color: active ? #238636 : #ffffff10;
-
-    if active : Rectangle {
-        x: 0;
-        width: 4px;
-        height: 60%;
-        y: (parent.height - self.height) / 2;
-        background: #238636;
-        border-radius: 2px;
-    }
-
+    background: active ? #222222 : #11111150;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: active ? #3b82f6 : #ffffff08;
+    
     HorizontalLayout {
-        padding-left: 35px;
-        padding-right: 35px;
-        spacing: 30px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 20px;
 
-        Rectangle {
-            width: 48px;
-            height: 48px;
-            background: active ? #23863630 : #ffffff08;
-            border-radius: 8px;
-            
-            Text {
-                text: active ? "▶" : "•"; 
-                font-size: 18px;
-                color: active ? #2ea043 : #ffffff20;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                background: active ? #3b82f620 : #ffffff05;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: active ? #3b82f640 : #ffffff05;
+                
+                Text {
+                    text: root.icon; 
+                    font-size: 20px;
+                    color: active ? #3b82f6 : #ffffff30;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
             }
         }
 
         VerticalLayout {
             alignment: center;
+            horizontal-stretch: 1;
             spacing: 2px;
             Text {
                 text: root.title;
-                font-size: 22px;
-                font-weight: 700;
-                color: active ? #ffffff : #ffffffb0;
+                font-size: 20px;
+                font-weight: 600;
+                color: active ? #ffffff : #ffffff90;
+                vertical-alignment: center;
             }
             Text {
                 text: root.subtitle;
                 font-size: 11px;
                 color: #ffffff;
                 opacity: 0.3;
+                vertical-alignment: center;
             }
         }
 
-        Rectangle {} // Filler
+        VerticalLayout {
+            alignment: center;
+            if active : HorizontalLayout {
+                spacing: 15px;
+                alignment: center;
+                
+                Rectangle {
+                    height: 26px;
+                    width: 80px;
+                    background: #3b82f615;
+                    border-radius: 13px;
+                    border-width: 1px;
+                    border-color: #3b82f640;
+                    
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 6px; height: 6px;
+                                background: #3b82f6;
+                                border-radius: 3px;
+                            }
+                        }
+                        Text {
+                            text: "READY";
+                            font-size: 10px;
+                            font-weight: 800;
+                            color: #3b82f6;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
 
-        if active : Text {
-            text: "READY";
-            font-size: 10px;
-            font-weight: 900;
-            color: #2ea043;
-            vertical-alignment: center;
-            letter-spacing: 2px;
-        }
-
-        Text {
-            text: "ENTER";
-            font-size: 11px;
-            color: active ? #2ea043 : #ffffff;
-            opacity: active ? 1.0 : 0.05;
-            vertical-alignment: center;
-            font-weight: 800;
+                Text {
+                    text: ">";
+                    font-size: 20px;
+                    color: white;
+                    opacity: 0.2;
+                    vertical-alignment: center;
+                }
+            }
         }
     }
 
@@ -93,23 +121,11 @@ component OSCard inherits Rectangle {
 
 export component MainWindow inherits Window {
     default-font-family: "Outfit";
-    // REMOVED FIXED WIDTH/HEIGHT TO BE FULL-SCREEN RESPONSIVE
-    background: #000000;
+    background: #080808;
 
-    // PROCEDURAL BACKGROUND (Full Screen aware)
     Rectangle {
         width: 100%; height: 100%;
-        background: @linear-gradient(180deg, #0d1117 0%, #010409 100%);
-    }
-
-    // Modern Border Grid (Adapts to screen)
-    Rectangle {
-        width: 100%; height: 100%;
-        opacity: 0.1;
-        Rectangle { x: 30px; width: 1px; height: 100%; background: #ffffff15; }
-        Rectangle { x: parent.width - 30px; width: 1px; height: 100%; background: #ffffff15; }
-        Rectangle { y: 30px; width: 100%; height: 1px; background: #ffffff15; }
-        Rectangle { y: parent.height - 30px; width: 100%; height: 1px; background: #ffffff15; }
+        background: #080808;
     }
 
     in-out property <[BootOption]> boot-options: [];
@@ -144,69 +160,104 @@ export component MainWindow inherits Window {
         }
     }
 
-    // MAIN UI
     VerticalLayout {
-        // Adapt to fill
         width: 100%; height: 100%;
+        padding-top: 40px;
+        padding-bottom: 40px;
 
-        // HEADER
-        Rectangle {
-            height: 100px;
-            background: #00000090;
+        // TOP BAR
+        HorizontalLayout {
+            padding-left: 60px;
+            padding-right: 60px;
+            height: 40px;
+            
             HorizontalLayout {
-                padding-left: 60px; padding-right: 60px;
-                Text {
-                    text: root.loading ? "PREPARING BOOT..." : "MBL SECURE BOOT v1.0.6";
-                    font-size: 14px; font-weight: 900; color: #58a6ff;
-                    vertical-alignment: center; letter-spacing: 2px;
+                spacing: 15px;
+                alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 8px; height: 8px;
+                        background: #3b82f6;
+                        border-radius: 4px;
+                    }
                 }
-                Rectangle {}
                 Text {
-                    text: "ENCRYPTION ACTIVE"; font-size: 11px; color: #58ff8c;
-                    vertical-alignment: center; font-weight: 800; opacity: 0.9;
+                    text: root.loading ? "MBL INITIALIZING..." : "MBL beta version";
+                    font-size: 13px; font-weight: 700; color: #ffffff;
+                    opacity: 0.4;
+                    vertical-alignment: center;
+                }
+            }
+            
+            Rectangle { horizontal-stretch: 1; }
+
+            HorizontalLayout {
+                spacing: 40px;
+                alignment: center;
+                Text {
+                    text: "ENCRYPTION: ACTIVE"; font-size: 11px; color: #40c463;
+                    vertical-alignment: center; font-weight: 800; opacity: 0.6;
+                }
+                Text {
+                    text: "TIME: 18:40:22 UTC"; font-size: 11px; color: #ffffff;
+                    vertical-alignment: center; font-weight: 700; opacity: 0.2;
                 }
             }
         }
 
-        // CENTER COLUMN (Always perfectly centered)
+        // MAIN CONTENT
         VerticalLayout {
-            // Take all remaining height
             vertical-stretch: 1;
             alignment: center;
-            spacing: 80px;
+            spacing: 50px;
 
-            // Brand Section
+            // Branding Section
             VerticalLayout {
-                spacing: 25px;
+                spacing: 24px;
                 HorizontalLayout {
                     alignment: center;
                     Rectangle {
-                        width: 90px; height: 90px;
-                        background: #ffffff05; border-radius: 12px;
-                        border-width: 1px; border-color: #58a6ff40;
-                        Text { text: ">_"; font-size: 36px; color: #58a6ff; font-weight: 900; }
+                        width: 72px; height: 72px;
+                        background: #1a1a1a; border-radius: 12px;
+                        border-width: 1px; border-color: #ffffff10;
+                        Text { text: ">_"; font-size: 32px; color: #3b82f6; font-weight: 900; }
                     }
                 }
-                Text {
-                    text: "MODERN BOOT LOADER";
-                    font-size: 42px; font-weight: 900; color: white;
-                    horizontal-alignment: center; letter-spacing: 6px;
+                
+                VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "System Select";
+                        font-size: 48px; font-weight: 700; color: white;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "Choose operating system to initialize";
+                        font-size: 16px; color: #ffffff;
+                        opacity: 0.3;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
                 }
             }
 
-            // Entries (Centered)
+            // Entries List
             HorizontalLayout {
                 alignment: center;
                 VerticalLayout {
-                    spacing: 16px;
+                    spacing: 12px;
                     for option[i] in root.boot-options : OSCard {
                         title: option.name;
                         subtitle: option.path;
+                        icon: option.icon;
                         active: root.selected-index == i;
                         clicked => {
-                            root.selected-index = i;
-                            root.loading = true;
-                            root.boot-selected(option.path);
+                            if (!root.loading) {
+                                root.selected-index = i;
+                                root.boot-selected(option.path);
+                            }
                         }
                     }
                 }
@@ -214,26 +265,67 @@ export component MainWindow inherits Window {
         }
 
         // FOOTER
-        Rectangle {
-            height: 90px;
-            background: #00000090;
-            HorizontalLayout {
-                alignment: center;
-                spacing: 70px;
+        HorizontalLayout {
+            alignment: center;
+            height: 60px;
+            
+            Rectangle {
+                width: 580px;
+                height: 48px;
+                background: #111111;
+                border-radius: 24px;
+                border-width: 1px;
+                border-color: #ffffff08;
+
                 HorizontalLayout {
-                    spacing: 15px;
-                    Text { text: "↑↓"; color: #58a6ff; font-weight: 900; font-size: 16px; }
-                    Text { text: "NAVIGATE"; font-size: 12px; color: white; opacity: 0.5; vertical-alignment: center; letter-spacing: 1px; }
-                }
-                HorizontalLayout {
-                    spacing: 15px;
-                    Text { text: "ENTER"; color: #58a6ff; font-weight: 900; font-size: 16px; }
-                    Text { text: "BOOT SYSTEM"; font-size: 12px; color: white; opacity: 0.5; vertical-alignment: center; letter-spacing: 1px; }
-                }
-                HorizontalLayout {
-                    spacing: 15px;
-                    Text { text: "ESC"; color: #ff5555; font-weight: 900; font-size: 16px; }
-                    Text { text: "RESTART"; font-size: 12px; color: white; opacity: 0.5; vertical-alignment: center; letter-spacing: 1px; }
+                    alignment: center;
+                    spacing: 40px;
+                    
+                    // NAV Group
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: center;
+                            Rectangle {
+                                height: 24px; width: 36px; border-radius: 6px; background: #ffffff10;
+                                Text { text: "↑↓"; color: #ffffff; font-size: 12px; font-weight: 800; opacity: 0.8; vertical-alignment: center; horizontal-alignment: center; }
+                            }
+                            Text { text: "NAVIGATE"; font-size: 10px; color: #ffffff; opacity: 0.4; vertical-alignment: center; font-weight: 700; }
+                        }
+                    }
+
+                    VerticalLayout { alignment: center; Rectangle { width: 1px; height: 16px; background: #ffffff10; } }
+
+                    // ENTER Group
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: center;
+                            Rectangle {
+                                height: 24px; width: 52px; border-radius: 6px; background: #ffffff10;
+                                Text { text: "ENTER"; color: #ffffff; font-size: 10px; font-weight: 800; opacity: 0.8; vertical-alignment: center; horizontal-alignment: center; }
+                            }
+                            Text { text: "BOOT"; font-size: 10px; color: #ffffff; opacity: 0.4; vertical-alignment: center; font-weight: 700; }
+                        }
+                    }
+
+                    VerticalLayout { alignment: center; Rectangle { width: 1px; height: 16px; background: #ffffff10; } }
+
+                    // ESC Group
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: center;
+                            Rectangle {
+                                height: 24px; width: 36px; border-radius: 6px; background: #ff555515;
+                                Text { text: "ESC"; color: #ff5555; font-size: 10px; font-weight: 800; opacity: 0.8; vertical-alignment: center; horizontal-alignment: center; }
+                            }
+                            Text { text: "RESTART"; font-size: 10px; color: #ffffff; opacity: 0.4; vertical-alignment: center; font-weight: 700; }
+                        }
+                    }
                 }
             }
         }
