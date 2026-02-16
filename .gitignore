@@ -27,7 +27,8 @@ ovmf/*.fd
 # --- Agent / AI Context ---
 /.agent
 /.gemini
-/.gsd
+# /.gsd (Removed from ignore to allow mapping docs)
+
 
 # --- Editor / OS ---
 .vscode/
