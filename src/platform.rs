@@ -2,7 +2,7 @@
 //!
 //! Bridges the Slint UI framework with the UEFI Graphics Output Protocol.
 
-use alloc::rc::Rc;
+use alloc::{rc::Rc, boxed::Box, vec::Vec};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, LineBufferProvider};
 use slint::platform::{Platform, WindowAdapter};
 use crate::gop::Graphics;
@@ -12,104 +12,109 @@ use core::cell::RefCell;
 pub type Rgb8Pixel = slint::Rgb8Pixel;
 
 /// Custom platform implementation for the UEFI environment.
-///
-/// This structure maintains the association between Slint's software window
-/// and the UEFI GOP (Graphics Output Protocol).
 pub struct UefiPlatform {
-    /// Slint window adapter for software rendering.
     window: Rc<MinimalSoftwareWindow>,
-    /// RefCell to allow interior mutability of the graphics state during the render loop.
     graphics: RefCell<Graphics>,
+    start_time: RefCell<core::time::Duration>,
 }
 
 impl UefiPlatform {
     /// Creates a new UEFI platform with initialized graphics.
-    ///
-    /// # Arguments
-    /// * `graphics`: The initialized UEFI Graphics object.
     pub fn new(graphics: Graphics) -> Self {
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         Self {
             window,
             graphics: RefCell::new(graphics),
+            start_time: RefCell::new(core::time::Duration::from_secs(0)),
         }
+    }
+
+    /// Increments the internal timer.
+    pub fn tick(&self, delta: core::time::Duration) {
+        let mut time = self.start_time.borrow_mut();
+        *time += delta;
     }
 }
 
 impl Platform for UefiPlatform {
-    /// Registers the window adapter for Slint's windowing system.
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         Ok(self.window.clone())
     }
 
-    /// Provides the current duration since the bootloader started.
-    /// Used by Slint for animations and timing.
     fn duration_since_start(&self) -> core::time::Duration {
-        // TODO: Implement high-resolution timer using UEFI Timer Protocol.
-        core::time::Duration::from_secs(0)
+        *self.start_time.borrow()
     }
 }
 
-/// Specialized renderer that drives Slint output to the GOP hardware frame-buffer.
-///
-/// Should be called periodically within the main bootloader loop.
+/// Helper struct to wrap `UefiPlatform` for Slint's `set_platform`.
+pub struct CustomPlatformWrapper(pub Rc<UefiPlatform>);
+
+impl Platform for CustomPlatformWrapper {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        self.0.create_window_adapter()
+    }
+    fn duration_since_start(&self) -> core::time::Duration {
+        self.0.duration_since_start()
+    }
+}
+
+/// Helper to render Slint to the GOP frame-buffer.
 pub fn render(platform: &UefiPlatform) {
     let mut graphics = platform.graphics.borrow_mut();
     let (width, height) = graphics.resolution();
     
-    // Ensure the Slint window dimensions match the current hardware resolution
     platform.window.set_size(slint::PhysicalSize::new(width as u32, height as u32));
 
-    // Execute drawing commands only if Slint detects a need for repainting
     platform.window.draw_if_needed(|renderer| {
         let fb = graphics.frame_buffer();
-        
-        // Render line by line to adapt Slint's RGB output to UEFI's BGR format
         renderer.render_by_line(UefiLineRenderer {
             fb,
             width,
-            height,
+            buffer: Vec::with_capacity(width), // Pre-allocate capacity
         });
     });
 }
 
-/// Internal helper that implements the `LineBufferProvider` trait for Slint.
-/// Performs at-render conversion from RGB to UEFI-compatible BGR.
+/// Internal helper for line-by-line rendering.
 struct UefiLineRenderer<'a> {
-    /// Mutable reference to the hardware frame-buffer.
     fb: &'a mut [u8],
-    /// Current screen width.
     width: usize,
-    /// Current screen height.
-    #[allow(dead_code)]
-    height: usize,
+    buffer: Vec<Rgb8Pixel>,
 }
 
 impl<'a> LineBufferProvider for UefiLineRenderer<'a> {
     type TargetPixel = Rgb8Pixel;
 
-    /// Process a single horizontal line of the UI.
-    /// 
-    /// Converts Slint's Rgb8 pixels into UEFI's BGR 4-byte pixels.
     fn process_line(&mut self, line: usize, range: core::ops::Range<usize>, render_fn: impl FnOnce(&mut [Self::TargetPixel])) {
-        // Allocate a temporary buffer for the Slint line rendering
-        let mut line_buffer = alloc::vec![Rgb8Pixel::default(); range.len()];
+        // Resize buffer to fit the requested range
+        if self.buffer.len() < range.len() {
+            self.buffer.resize_with(range.len(), Default::default);
+        }
         
-        // Populate the line buffer via Slint's internal renderer
-        render_fn(&mut line_buffer);
+        let sub_buffer = &mut self.buffer[0..range.len()];
+        render_fn(sub_buffer);
         
-        // Flush the line to the hardware frame-buffer with color-channel remapping
-        let bytes_per_pixel = 4; // UEFI standard BGRA/BGR8
-        let line_offset = line * self.width * bytes_per_pixel;
+        // Optimize: Use constants for pixel stride
+        const BYTES_PER_PIXEL: usize = 4; // UEFI BGRA/BGRR
         
-        for (i, pixel) in line_buffer.iter().enumerate() {
-            let pixel_index = line_offset + (range.start + i) * bytes_per_pixel;
-            if pixel_index + 2 < self.fb.len() {
-                // Remap R -> B, G -> G, B -> R for UEFI native format
+        let line_offset = line * self.width * BYTES_PER_PIXEL;
+        let start_offset = line_offset + range.start * BYTES_PER_PIXEL;
+        
+        // Safety: Bounds check is performed implicitly by slice indexing, but we can verify once.
+        let fb_len = self.fb.len();
+        
+        for (i, pixel) in sub_buffer.iter().enumerate() {
+            let pixel_index = start_offset + i * BYTES_PER_PIXEL;
+            
+            // Check if we are within bounds (should be guaranteed by width/height but GOP can be tricky)
+            if pixel_index + 2 < fb_len {
+                // Direct BGR mapping
                 self.fb[pixel_index] = pixel.b;
                 self.fb[pixel_index + 1] = pixel.g;
                 self.fb[pixel_index + 2] = pixel.r;
-                // pixel_index + 3 is Reserved/Alpha, which we leave as is
+                // Leave Alpha/Reserved byte touched or untouched? 
+                // Usually it's better to leave it or set to 0/255 depending on mode, 
+                // but usually MBL ignores alpha for now. 
             }
         }
     }

@@ -1,77 +1,85 @@
 //! # Modern Boot Loader (MBL)
-//! Phase 2: Graphics and Slint Integration.
+//! Phase 2: Refined UI & Animations.
+//!
+//! Main entry point orchestrating UEFI boot services, graphics, and the UI loop.
 
 #![no_main]
 #![no_std]
 
 extern crate alloc;
 
+// --- Modules ---
 mod gop;
+mod input;
 mod platform;
+mod ui;
 
+// --- Imports ---
+use alloc::{boxed::Box, rc::Rc};
+use slint::{platform::WindowAdapter, ComponentHandle};
 use uefi::prelude::*;
+use uefi::proto::console::text::Input;
+
 use crate::gop::Graphics;
-use crate::platform::{UefiPlatform, render};
-use alloc::rc::Rc;
+use crate::platform::{CustomPlatformWrapper, UefiPlatform, render};
+use crate::ui::MainWindow; // Slint UI defined in ui.rs
 
-// Pull in the generated Slint UI
-slint::include_modules!();
-
+/// Panic Handler: Prints panic info to serial/console then hangs.
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     uefi::println!("MBL KERNEL PANIC: {}", info);
     loop {}
 }
 
+/// Main Entry Point
 #[entry]
 fn main() -> Status {
-    // Initialize UEFI services and the global allocator.
+    // 0. Initialize System Table & Helpers
     uefi::helpers::init().expect("Failed to initialize UEFI helpers");
     
-    uefi::println!("MBL Phase 2: Graphics Initialization...");
-    
+    uefi::println!("MBL: Initializing graphics drivers...");
+
     // 1. Initialize Graphics (GOP)
     let graphics = Graphics::init();
     let (w, h) = graphics.resolution();
-    uefi::println!("GOP Initialized: {}x{}", w, h);
+    uefi::println!("MBL: Resolution set to {}x{}", w, h);
     
     // 2. Initialize Slint Platform
+    uefi::println!("MBL: Setting up UI platform...");
     let platform = Rc::new(UefiPlatform::new(graphics));
-    slint::platform::set_platform(alloc::boxed::Box::new(CustomPlatformWrapper(platform.clone())))
+    
+    // Use the CustomPlatformWrapper to interface with Slint
+    slint::platform::set_platform(Box::new(CustomPlatformWrapper(platform.clone())))
         .expect("Failed to set Slint platform");
     
     // 3. Instantiate UI
-    uefi::println!("Initializing Slint Application...");
+    uefi::println!("MBL: Creating boot menu interface...");
     let ui = MainWindow::new().expect("Failed to create Slint window");
     ui.show().expect("Failed to show Slint window");
     
-    // 4. Main Event Loop
-    uefi::println!("Entering Main Render Loop...");
-    let mut count = 0;
+    // 4. Initialize Stdin Protocol (Keyboard)
+    let stdin_handle = uefi::boot::get_handle_for_protocol::<Input>()
+        .expect("Failed to locate Input protocol (stdin)");
+    let mut stdin = uefi::boot::open_protocol_exclusive::<Input>(stdin_handle)
+        .expect("Failed to open Input protocol");
+
+    // 5. Main Event Loop
+    uefi::println!("MBL: Starting render loop (60 FPS)...");
+    let delta = core::time::Duration::from_millis(16); // ~60 FPS target
+    
     loop {
-        // Redraw Slint to GOP
+        // A. Tick Layout/Animations
+        platform.tick(delta);
+        
+        // B. Handle Input (Non-blocking)
+        if let Ok(Some(key)) = stdin.read_key() {
+            crate::input::handle_key_event(&ui, key);
+        }
+        
+        // C. Render UI to Framebuffer
         render(&platform);
         
-        // Minor delay
-        uefi::boot::stall(core::time::Duration::from_millis(10));
-        
-        count += 1;
-        if count > 500 { // Exit after ~5 seconds
-            uefi::println!("MBL Phase 2 verification complete.");
-            break;
-        }
-    }
-    
-    Status::SUCCESS
-}
-
-struct CustomPlatformWrapper(Rc<UefiPlatform>);
-
-impl slint::platform::Platform for CustomPlatformWrapper {
-    fn create_window_adapter(&self) -> Result<alloc::rc::Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
-        self.0.create_window_adapter()
-    }
-    fn duration_since_start(&self) -> core::time::Duration {
-        self.0.duration_since_start()
+        // D. Sync (Sleep)
+        uefi::boot::stall(delta);
     }
 }

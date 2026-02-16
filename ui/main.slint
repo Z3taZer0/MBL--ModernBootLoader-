@@ -1,39 +1,216 @@
-import { Button, VerticalBox } from "std-widgets.slint";
+import { Button, VerticalBox, HorizontalBox } from "std-widgets.slint";
 
-export component MainWindow inherits Window {
-    width: 800px;
-    height: 600px;
-    background: @linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
+import "./Outfit-Medium.ttf";
 
-    VerticalBox {
+component OSCard inherits Rectangle {
+    in-out property <string> title;
+    in-out property <string> subtitle;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 80px;
+    width: 450px;
+    background: focus-scope.has-focus ? #ffffff15 : #ffffff08;
+    border-radius: 40px;
+    border-width: 1px;
+    border-color: focus-scope.has-focus ? #58a6ff55 : #ffffff10;
+    
+    animate background { duration: 150ms; }
+    animate border-color { duration: 150ms; }
+
+    focus-scope := FocusScope {
+        key-pressed(event) => {
+            if (event.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    HorizontalBox {
+        padding-left: 20px;
+        padding-right: 30px;
+        spacing: 15px;
         alignment: center;
-        spacing: 20px;
 
-        Text {
-            text: "MBL: Modern Boot Loader";
-            font-size: 32px;
-            font-weight: 700;
-            color: #e94560;
-            horizontal-alignment: center;
+        // Icon placeholder circle
+        Rectangle {
+            width: 45px;
+            height: 45px;
+            background: #ffffff10;
+            border-radius: 22.5px;
+            
+            Text {
+                text: "#"; 
+                font-size: 20px;
+                color: focus-scope.has-focus ? #58a6ff : #ffffff;
+            }
         }
 
+        VerticalBox {
+            alignment: center;
+            spacing: 0px;
+            Text {
+                text: root.title;
+                font-size: 18px;
+                font-weight: 700;
+                color: #ffffff;
+            }
+            Text {
+                text: root.subtitle;
+                font-size: 12px;
+                color: #ffffff;
+                opacity: 0.5;
+            }
+        }
+
+        Rectangle {} // Spacer
+
         Text {
-            text: "Phase 2: Slint + GOP Integration";
+            text: ">";
             font-size: 18px;
             color: #ffffff;
-            opacity: 0.8;
-            horizontal-alignment: center;
+            opacity: 0.3;
+        }
+    }
+
+    TouchArea {
+        clicked => { focus-scope.focus(); root.clicked(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    default-font-family: "Outfit";
+    width: 1024px;
+    height: 768px;
+    background: #0d1117; 
+
+    // Top Bar
+    Rectangle {
+        y: 0;
+        width: 100%;
+        height: 60px;
+        
+        HorizontalBox {
+            padding-left: 30px;
+            padding-right: 30px;
+            Text {
+                text: "O SYSTEM READY";
+                font-size: 11px;
+                font-weight: 600;
+                color: #ffffff;
+                opacity: 0.6;
+                vertical-alignment: center;
+            }
+            Rectangle {} // Spacer
+            Text {
+                text: "04:20 PM  —  V0.13.2";
+                font-size: 11px;
+                color: #ffffff;
+                opacity: 0.6;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // Main Content
+    VerticalBox {
+        alignment: center;
+        spacing: 40px;
+
+        // Logo Section
+        VerticalBox {
+            spacing: 10px;
+            alignment: center;
+            
+            Rectangle {
+                width: 64px;
+                height: 64px;
+                background: #ffffff08;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #ffffff15;
+                
+                Text {
+                    text: ">_";
+                    font-size: 24px;
+                    color: #58a6ff;
+                    font-weight: 800;
+                }
+            }
+
+            Text {
+                text: "MBL";
+                font-size: 20px;
+                font-weight: 800;
+                color: #ffffff;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "Select an operating system to begin";
+                font-size: 13px;
+                color: #ffffff;
+                opacity: 0.5;
+                horizontal-alignment: center;
+            }
         }
 
-        Rectangle {
-            height: 2px;
-            width: 100px;
-            background: #e94560;
-        }
+        // OS List
+        VerticalBox {
+            spacing: 12px;
+            alignment: center;
 
-        Button {
-            text: "Continue to OS Discovery";
-            primary: true;
+            OSCard {
+                title: "Windows";
+                subtitle: "MICROSOFT WINDOWS 11 PRO";
+            }
+            OSCard {
+                title: "Linux";
+                subtitle: "ARCH LINUX (5.15.0-LTS)";
+            }
+            OSCard {
+                title: "BIOS/UEFI";
+                subtitle: "FIRMWARE SETTINGS";
+            }
+        }
+    }
+
+    // Bottom Section
+    Rectangle {
+        y: parent.height - 100px;
+        width: 100%;
+        
+        VerticalBox {
+            spacing: 20px;
+            alignment: center;
+
+            // Settings Button
+            Rectangle {
+                width: 120px;
+                height: 36px;
+                background: #ffffff08;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: #ffffff10;
+                
+                HorizontalBox {
+                    alignment: center;
+                    spacing: 8px;
+                    Text { text: "S"; color: #ffffff; opacity: 0.7; }
+                    Text { text: "Settings"; font-size: 12px; color: #ffffff; opacity: 0.8; }
+                }
+            }
+
+            // Power Icons
+            HorizontalBox {
+                spacing: 25px;
+                alignment: center;
+                Text { text: "?"; font-size: 18px; color: #ffffff; opacity: 0.4; }
+                Text { text: "X"; font-size: 18px; color: #ff5555; opacity: 0.8; }
+                Text { text: "R"; font-size: 18px; color: #ffffff; opacity: 0.4; }
+            }
         }
     }
 }

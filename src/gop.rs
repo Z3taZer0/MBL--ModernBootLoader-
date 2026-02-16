@@ -1,6 +1,7 @@
 //! # Graphics Output Protocol (GOP) Module
 //!
 //! Handles initialization and management of the UEFI video frame-buffer.
+//! This module abstracts the raw UEFI GOP interface into a safe, high-level API.
 
 use uefi::proto::console::gop::GraphicsOutput;
 use uefi::boot;
@@ -8,6 +9,8 @@ use uefi::boot;
 /// Represents the graphics state and provide access to the frame-buffer.
 pub struct Graphics {
     /// Scoped protocol handle for the GOP.
+    /// We keep this alive to ensure exclusive access if needed, though for GOP
+    /// typically we just need the reference to function.
     gop: boot::ScopedProtocol<GraphicsOutput>,
 }
 
@@ -18,10 +21,10 @@ impl Graphics {
     /// Panics if the Graphics Output Protocol cannot be located or opened.
     pub fn init() -> Self {
         let handle = boot::get_handle_for_protocol::<GraphicsOutput>()
-            .expect("Failed to locate Graphics Output Protocol");
+            .expect("Failed to locate Graphics Output Protocol handle");
             
         let gop = boot::open_protocol_exclusive::<GraphicsOutput>(handle)
-            .expect("Failed to open Graphics Output Protocol");
+            .expect("Failed to open Graphics Output Protocol in exclusive mode");
             
         let mut graphics = Self { gop };
         graphics.set_highest_resolution();
@@ -45,7 +48,7 @@ impl Graphics {
         }
 
         if let Some(mode) = best_mode {
-            self.gop.set_mode(&mode).expect("Failed to set graphics mode");
+            self.gop.set_mode(&mode).expect("Failed to set graphics mode to highest resolution");
         }
     }
 
@@ -53,8 +56,12 @@ impl Graphics {
     ///
     /// # Safety
     /// This function performs a raw pointer cast to create a slice covering the entire frame-buffer memory.
+    /// It assumes the UEFI firmware provides a valid frame-buffer base address and size.
+    /// The returned slice is tied to the lifetime of `&mut self`, ensuring exclusive access path via Rust rules.
     pub fn frame_buffer(&mut self) -> &mut [u8] {
         let mut fb = self.gop.frame_buffer();
+        // SAFETY: We trust the GOP protocol to provide valid framebuffer address and size.
+        // We are creating a slice from raw parts which is unsafe, but necessary for direct pixel access.
         unsafe {
             core::slice::from_raw_parts_mut(fb.as_mut_ptr(), fb.size())
         }

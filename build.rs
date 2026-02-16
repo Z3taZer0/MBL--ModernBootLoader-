@@ -1,3 +1,6 @@
 fn main() {
-    slint_build::compile("ui/main.slint").expect("Slint compilation failed");
+    let config = slint_build::CompilerConfiguration::default()
+        .embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer);
+    
+    slint_build::compile_with_config("ui/main.slint", config).expect("Slint compilation failed");
 }
