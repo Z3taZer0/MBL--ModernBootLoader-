@@ -6,6 +6,7 @@ use alloc::{string::String, vec::Vec};
 use uefi::prelude::*;
 use uefi::proto::media::file::{File, FileAttribute, FileMode, FileInfo, Directory};
 use uefi::proto::media::fs::SimpleFileSystem;
+use uefi::proto::device_path::{DevicePath, DevicePathNode};
 use uefi::CStr16;
 
 /// Reads the entire content of a file into a Vec of bytes from a specific handle.
@@ -53,4 +54,47 @@ pub fn file_exists(root: &mut Directory, path: &str) -> bool {
     } else {
         false
     }
+}
+
+/// Manually constructs a full EFI Device Path by joining a partition's path
+/// with a file-specific path node. This is critical for bootloaders (like GRUB)
+/// to find their configuration files on real hardware.
+pub fn build_full_device_path(partition_handle: uefi::Handle, file_path: &str) -> uefi::Result<Vec<u8>> {
+    let dp_proto = uefi::boot::open_protocol_exclusive::<DevicePath>(partition_handle)?;
+    let mut full_dp_bytes = Vec::new();
+    
+    // 1. Copy partition nodes (skipping the existing terminal 'End' node)
+    for node in dp_proto.node_iter() {
+        let header = unsafe { core::slice::from_raw_parts(node as *const DevicePathNode as *const u8, 4) };
+        let size = u16::from_le_bytes([header[2], header[3]]) as usize;
+        let bytes = unsafe { core::slice::from_raw_parts(node as *const DevicePathNode as *const u8, size) };
+        
+        // Check for End of Path / End of Entire Device Path node
+        if bytes[0] == 0x7F && bytes[1] == 0xFF {
+            break;
+        }
+        full_dp_bytes.extend_from_slice(bytes);
+    }
+
+    // 2. Prepare the file path as UTF-16
+    let mut path_buf = [0u16; 256];
+    let target_path_efi = CStr16::from_str_with_buf(file_path, &mut path_buf)
+        .map_err(|_| Status::INVALID_PARAMETER)?;
+    let path_u16 = target_path_efi.as_slice_with_nul();
+    
+    // 3. Append FilePath node (Type 4: Media, Subtype 4: FilePath)
+    let node_len = (4 + (path_u16.len() * 2)) as u16;
+    full_dp_bytes.push(0x04); // Type: Media
+    full_dp_bytes.push(0x04); // Subtype: FilePath
+    full_dp_bytes.extend_from_slice(&node_len.to_le_bytes());
+    
+    for &c in path_u16 {
+        let c_u16: u16 = c.into();
+        full_dp_bytes.extend_from_slice(&c_u16.to_le_bytes());
+    }
+
+    // 4. Append Terminal 'End' node
+    full_dp_bytes.extend_from_slice(&[0x7F, 0xFF, 0x04, 0x00]);
+    
+    Ok(full_dp_bytes)
 }

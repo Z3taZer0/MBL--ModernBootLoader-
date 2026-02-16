@@ -2,6 +2,7 @@ use alloc::{string::String, vec::Vec};
 use uefi::{
     prelude::*,
     proto::media::fs::SimpleFileSystem,
+    proto::device_path::DevicePath,
 };
 
 /// Path to the Windows Boot Manager EFI binary.
@@ -43,10 +44,10 @@ impl BootManager {
                     if let Ok(mut root) = fs.open_volume() {
                         let known_paths = [
                             ("Windows Boot Manager", PATH_WINDOWS),
-                            ("Linux (GRUB)", PATH_LINUX_GRUB),
-                            ("Linux (Fallback)", PATH_LINUX_FALLBACK),
                             ("Garuda Linux", PATH_GARUDA),
                             ("Garuda Linux (Alt)", PATH_GARUDA_ALT),
+                            ("Linux (GRUB)", PATH_LINUX_GRUB),
+                            ("Linux (Fallback)", PATH_LINUX_FALLBACK),
                             ("Shell/Tool", PATH_SHELL),
                         ];
 
@@ -98,23 +99,35 @@ impl BootManager {
             uefi::runtime::reset(uefi::runtime::ResetType::WARM, Status::SUCCESS, None);
         }
 
-        uefi::println!("MBL: Transferring control to {}...", path);
+        uefi::println!("MBL: Locating loader: {}...", path);
 
         let inner_boot = |target_handle: uefi::Handle, target_path: &str| -> uefi::Result<Status> {
-            // Step 1: Buffer image into memory
+            // 1. Buffer binary into memory
             let file_buffer = crate::util::read_file_from_handle(target_handle, target_path)
                 .map_err(|e| e.status())?;
 
-            // Step 2: Load and execute image
-            let parent_image_handle = uefi::boot::image_handle();
-            let load_source = uefi::boot::LoadImageSource::FromBuffer {
-                buffer: &file_buffer,
-                file_path: None 
+            // 2. Build full DevicePath for context
+            let full_dp_bytes = crate::util::build_full_device_path(target_handle, target_path)?;
+            
+            // Safe cast: Convert byte vector to DevicePath DST reference
+            let device_path = unsafe { 
+                let slice = full_dp_bytes.as_slice();
+                &*(slice as *const [u8] as *const DevicePath)
             };
+
+            // 3. Load the image with buffer + device path
+            // Providing the file_path here ensures child loaders (GRUB/Windows)
+            // have the correct 'LoadedImage' protocol context to find their configs.
+            let parent_handle = uefi::boot::image_handle();
+            let source = uefi::boot::LoadImageSource::FromBuffer {
+                buffer: &file_buffer,
+                file_path: Some(device_path),
+            };
+
+            uefi::println!("MBL: Passing control to image...");
+            let image_handle = uefi::boot::load_image(parent_handle, source)?;
             
-            let image_handle = uefi::boot::load_image(parent_image_handle, load_source)?;
-            
-            uefi::println!("MBL: Image loaded. Jumping to entry point...");
+            // 4. Transfer Execution
             uefi::boot::start_image(image_handle)?;
             
             Ok(Status::SUCCESS)
@@ -123,7 +136,8 @@ impl BootManager {
         match inner_boot(handle, path) {
             Ok(s) => s,
             Err(e) => {
-                uefi::println!("MBL FATAL: Handover failed for {}: {:?}", path, e);
+                uefi::println!("MBL FATAL: Load failed: {:?}", e);
+                // On real hardware, we try to recover by returning to main loop or restarting
                 e.status()
             }
         }
