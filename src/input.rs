@@ -12,32 +12,26 @@ use slint::{platform::WindowEvent, ComponentHandle, SharedString};
 /// This function translates EFI scan codes (like Up/Down arrows) and 
 /// printable character codes into Slint `WindowEvent`s.
 pub fn handle_key_event(ui: &MainWindow, key: Key) {
-    // Determine the logical key name for Slint
-    let key_text: Option<SharedString> = match key {
-        Key::Special(ScanCode::UP) => Some(SharedString::from("UpArrow")),
-        Key::Special(ScanCode::DOWN) => Some(SharedString::from("DownArrow")),
-        Key::Special(ScanCode::ESCAPE) => Some(SharedString::from("Escape")),
-        
-        // Handle Return (Carriage Return / Code 13)
-        Key::Printable(c) if u16::from(c) == 13 => Some(SharedString::from("Return")),
-        
-        // Handle standard printable characters
-        Key::Printable(c) => {
-            let u = u16::from(c);
-            core::char::from_u32(u as u32).map(|ch| {
-                let mut buf = [0u8; 4];
-                SharedString::from(ch.encode_utf8(&mut buf) as &str)
-            })
-        }
-        _ => None,
+    let key_name = match key {
+        Key::Special(ScanCode::UP) => "UpArrow",
+        Key::Special(ScanCode::DOWN) => "DownArrow",
+        Key::Special(ScanCode::ESCAPE) => "Escape",
+        // Standard code for Enter/Return
+        Key::Printable(c) if u16::from(c) == 13 => "Return",
+        _ => "",
     };
 
-    // If we have a valid mapping, dispatch the press and release events
-    if let Some(text) = key_text {
-        let pressed_event = WindowEvent::KeyPressed { text: text.clone() };
-        let released_event = WindowEvent::KeyReleased { text: text };
-        
-        let _ = ui.window().dispatch_event(pressed_event);
-        let _ = ui.window().dispatch_event(released_event);
+    if !key_name.is_empty() {
+        let text = SharedString::from(key_name);
+        let _ = ui.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        let _ = ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+    } else if let Key::Printable(c) = key {
+        // Fallback for character input (limited use in bootloader, but good for completeness)
+        if let Some(ch) = core::char::from_u32(u16::from(c) as u32) {
+            let mut buf = [0u8; 4];
+            let s = SharedString::from(ch.encode_utf8(&mut buf) as &str);
+            let _ = ui.window().dispatch_event(WindowEvent::KeyPressed { text: s.clone() });
+            let _ = ui.window().dispatch_event(WindowEvent::KeyReleased { text: s });
+        }
     }
 }
