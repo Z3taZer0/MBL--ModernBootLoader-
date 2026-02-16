@@ -1,6 +1,7 @@
 //! # Slint Platform Implementation for UEFI
 //!
-//! Bridges the Slint UI framework with the UEFI Graphics Output Protocol.
+//! Bridges the Slint UI framework with the UEFI Graphics Output Protocol (GOP).
+//! handles window lifecycle, timing, and rendering to the raw frame-buffer.
 
 use alloc::{rc::Rc, vec::Vec};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, LineBufferProvider};
@@ -8,28 +9,44 @@ use slint::platform::{Platform, WindowAdapter};
 use crate::gop::Graphics;
 use core::cell::RefCell;
 
-/// Type alias for Slint's standard Rgb8 pixel.
+/// Standard RGB pixel format used by Slint.
 pub type Rgb8Pixel = slint::Rgb8Pixel;
 
-/// Custom platform implementation for the UEFI environment.
+/// Custom platform implementation tailored for the UEFI environment.
+/// 
+/// This struct implements the `Platform` trait from Slint, providing
+/// the necessary hooks for timing, window creation, and software rendering.
 pub struct UefiPlatform {
+    /// The software-rendered window managed by Slint.
     window: Rc<MinimalSoftwareWindow>,
-    graphics: RefCell<Graphics>,
+    /// The underlying UEFI Graphics Output Protocol. Wrapped in an Option
+    /// so it can be released before chainloading.
+    graphics: RefCell<Option<Graphics>>,
+    /// Monotonically increasing timer for UI animations and timeouts.
     start_time: RefCell<core::time::Duration>,
 }
 
 impl UefiPlatform {
-    /// Creates a new UEFI platform with initialized graphics.
+    /// Initializes a new UEFI platform with a GOP instance.
     pub fn new(graphics: Graphics) -> Self {
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         Self {
             window,
-            graphics: RefCell::new(graphics),
+            graphics: RefCell::new(Some(graphics)),
             start_time: RefCell::new(core::time::Duration::from_secs(0)),
         }
     }
 
-    /// Increments the internal timer.
+    /// Releases the GOP protocol handle.
+    /// 
+    /// High-level UEFI services often require the display protocol to be
+    /// released or reset before another application (like Windows Boot Manager)
+    /// can safely initialize its own drivers.
+    pub fn release_graphics(&self) {
+        *self.graphics.borrow_mut() = None;
+    }
+
+    /// Increments the platform timer. Recommended to call once per main loop iteration.
     pub fn tick(&self, delta: core::time::Duration) {
         let mut time = self.start_time.borrow_mut();
         *time += delta;
@@ -46,7 +63,7 @@ impl Platform for UefiPlatform {
     }
 }
 
-/// Helper struct to wrap `UefiPlatform` for Slint's `set_platform`.
+/// A wrapper used to satisfy Slint's trait requirements while maintaining Shared ownership.
 pub struct CustomPlatformWrapper(pub Rc<UefiPlatform>);
 
 impl Platform for CustomPlatformWrapper {
@@ -58,35 +75,54 @@ impl Platform for CustomPlatformWrapper {
     }
 }
 
-/// Helper to render Slint to the GOP frame-buffer.
+/// Orchestrates the rendering of the Slint UI onto the UEFI GOP frame-buffer.
+/// 
+/// This maps the rendered software pixels to the hardware buffer, taking
+/// into account the display's "stride" (line offset) and BGR color order.
 pub fn render(platform: &UefiPlatform) {
-    let mut graphics = platform.graphics.borrow_mut();
+    let mut graphics_opt = platform.graphics.borrow_mut();
+    let graphics = match graphics_opt.as_mut() {
+        Some(g) => g,
+        None => return, // Graphics protocol has been released for handover.
+    };
+
     let (width, height) = graphics.resolution();
     
-    platform.window.set_size(slint::PhysicalSize::new(width as u32, height as u32));
+    // Synchronize Slint's logical window size with physical hardware resolution.
+    let current_size = platform.window.size();
+    if current_size.width != width as u32 || current_size.height != height as u32 {
+        platform.window.set_size(slint::PhysicalSize::new(width as u32, height as u32));
+    }
 
+    let stride = graphics.stride();
+    let fb = graphics.frame_buffer();
+
+    // Trigger the Slint software renderer and provide our UEFI line-by-line provider.
     platform.window.draw_if_needed(|renderer| {
-        let fb = graphics.frame_buffer();
         renderer.render_by_line(UefiLineRenderer {
             fb,
-            width,
-            buffer: Vec::with_capacity(width), // Pre-allocate capacity
+            stride,
+            buffer: Vec::new(), 
         });
     });
 }
 
-/// Internal helper for line-by-line rendering.
+/// Implements `LineBufferProvider` to perform direct-to-framebuffer rendering.
 struct UefiLineRenderer<'a> {
+    /// Mutable reference to the hardware frame-buffer.
     fb: &'a mut [u8],
-    width: usize,
+    /// Physical width of the display including horizontal padding.
+    stride: usize,
+    /// Temporary buffer for processing a single scanline.
     buffer: Vec<Rgb8Pixel>,
 }
 
 impl<'a> LineBufferProvider for UefiLineRenderer<'a> {
     type TargetPixel = Rgb8Pixel;
 
+    /// Called by Slint for every horizontal scanline that needs repainting.
     fn process_line(&mut self, line: usize, range: core::ops::Range<usize>, render_fn: impl FnOnce(&mut [Self::TargetPixel])) {
-        // Resize buffer to fit the requested range
+        // Prepare scanline buffer
         if self.buffer.len() < range.len() {
             self.buffer.resize_with(range.len(), Default::default);
         }
@@ -94,27 +130,23 @@ impl<'a> LineBufferProvider for UefiLineRenderer<'a> {
         let sub_buffer = &mut self.buffer[0..range.len()];
         render_fn(sub_buffer);
         
-        // Optimize: Use constants for pixel stride
-        const BYTES_PER_PIXEL: usize = 4; // UEFI BGRA/BGRR
-        
-        let line_offset = line * self.width * BYTES_PER_PIXEL;
+        // Map software RGB pixels to hardware BGR/A bytes
+        const BYTES_PER_PIXEL: usize = 4;
+        let line_offset = line * self.stride * BYTES_PER_PIXEL;
         let start_offset = line_offset + range.start * BYTES_PER_PIXEL;
         
-        // Safety: Bounds check is performed implicitly by slice indexing, but we can verify once.
-        let fb_len = self.fb.len();
-        
+        let fb_line_part = &mut self.fb[start_offset..];
         for (i, pixel) in sub_buffer.iter().enumerate() {
-            let pixel_index = start_offset + i * BYTES_PER_PIXEL;
-            
-            // Check if we are within bounds (should be guaranteed by width/height but GOP can be tricky)
-            if pixel_index + 2 < fb_len {
-                // Direct BGR mapping
-                self.fb[pixel_index] = pixel.b;
-                self.fb[pixel_index + 1] = pixel.g;
-                self.fb[pixel_index + 2] = pixel.r;
-                // Leave Alpha/Reserved byte touched or untouched? 
-                // Usually it's better to leave it or set to 0/255 depending on mode, 
-                // but usually MBL ignores alpha for now. 
+            let base = i * BYTES_PER_PIXEL;
+            if base + 2 < fb_line_part.len() {
+                // UEFI typical order is BGR
+                fb_line_part[base] = pixel.b;
+                fb_line_part[base + 1] = pixel.g;
+                fb_line_part[base + 2] = pixel.r;
+                // Force alpha to opaque to prevent black screening on some hardware controllers.
+                if base + 3 < fb_line_part.len() {
+                    fb_line_part[base + 3] = 255;
+                }
             }
         }
     }

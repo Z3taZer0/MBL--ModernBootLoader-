@@ -1,28 +1,43 @@
 //! # Input Handling Module
 //!
-//! Maps UEFI input events to Slint window events.
+//! Bridges UEFI standard input events with the Slint UI event system.
+//! This allows users to navigate the boot menu using a physical keyboard.
 
 use uefi::proto::console::text::{Key, ScanCode};
-use crate::ui::MainWindow; // Assuming we move UI to a module
-use slint::{platform::WindowEvent, ComponentHandle};
+use crate::ui::MainWindow;
+use slint::{platform::WindowEvent, ComponentHandle, SharedString};
 
-/// Processes a single UEFI key press and dispatches it to the Slint UI.
+/// Dispatches a UEFI keyboard event to the active Slint window.
+/// 
+/// This function translates EFI scan codes (like Up/Down arrows) and 
+/// printable character codes into Slint `WindowEvent`s.
 pub fn handle_key_event(ui: &MainWindow, key: Key) {
-    let slint_key: Option<slint::platform::Key> = match key {
-        Key::Special(ScanCode::UP) => Some(slint::platform::Key::UpArrow),
-        Key::Special(ScanCode::DOWN) => Some(slint::platform::Key::DownArrow),
-        Key::Printable(c) if u16::from(c) == '\r' as u16 => Some(slint::platform::Key::Return),
-        // Add more keys as needed
+    // Determine the logical key name for Slint
+    let key_text: Option<SharedString> = match key {
+        Key::Special(ScanCode::UP) => Some(SharedString::from("UpArrow")),
+        Key::Special(ScanCode::DOWN) => Some(SharedString::from("DownArrow")),
+        Key::Special(ScanCode::ESCAPE) => Some(SharedString::from("Escape")),
+        
+        // Handle Return (Carriage Return / Code 13)
+        Key::Printable(c) if u16::from(c) == 13 => Some(SharedString::from("Return")),
+        
+        // Handle standard printable characters
+        Key::Printable(c) => {
+            let u = u16::from(c);
+            core::char::from_u32(u as u32).map(|ch| {
+                let mut buf = [0u8; 4];
+                SharedString::from(ch.encode_utf8(&mut buf) as &str)
+            })
+        }
         _ => None,
     };
 
-    if let Some(k) = slint_key {
-        let text: slint::SharedString = k.into();
-        let pressed = WindowEvent::KeyPressed { text: text.clone() };
-        let released = WindowEvent::KeyReleased { text };
+    // If we have a valid mapping, dispatch the press and release events
+    if let Some(text) = key_text {
+        let pressed_event = WindowEvent::KeyPressed { text: text.clone() };
+        let released_event = WindowEvent::KeyReleased { text: text };
         
-        let _ = ui.window().dispatch_event(pressed);
-        // Dispatch release immediately after press for simple "click" behavior
-        let _ = ui.window().dispatch_event(released);
+        let _ = ui.window().dispatch_event(pressed_event);
+        let _ = ui.window().dispatch_event(released_event);
     }
 }

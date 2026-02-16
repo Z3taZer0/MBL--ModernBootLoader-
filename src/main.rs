@@ -1,7 +1,8 @@
 //! # Modern Boot Loader (MBL)
-//! Phase 4: Polish & Configuration.
-//!
-//! Main entry point orchestrating UEFI boot services, graphics, and the UI loop.
+//! 
+//! MBL is a lightweight, responsive, and visually appealing UEFI bootloader
+//! written in Rust. It leverages the Slint framework for its GUI and
+//! uefi-rs for direct interaction with UEFI boot and runtime services.
 
 #![no_main]
 #![no_std]
@@ -10,7 +11,7 @@ extern crate alloc;
 
 // --- Modules ---
 mod boot;
-mod config; // New Config Module
+mod config; 
 mod gop;
 mod input;
 mod platform;
@@ -28,87 +29,102 @@ use crate::gop::Graphics;
 use crate::platform::{CustomPlatformWrapper, UefiPlatform, render};
 use crate::ui::{MainWindow, BootOption};
 
-/// Panic Handler: Prints panic info to serial/console then hangs.
+/// Frame rate targets for the UI loop (~60 FPS).
+const UI_TICK_RATE_MS: u64 = 16;
+
+/// Panic Handler: Prints panic info to the console and halts execution.
+/// In UEFI environments, this ensures we don't silently crash.
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     uefi::println!("MBL KERNEL PANIC: {}", info);
     loop {}
 }
 
-/// Main Entry Point
+/// Main entry point for the Modern Boot Loader.
 #[entry]
 fn main() -> Status {
-    // 0. Initialize System Table & Helpers
+    // 1. Initialize UEFI standard services
     uefi::helpers::init().expect("Failed to initialize UEFI helpers");
     
-    uefi::println!("MBL: Initializing graphics drivers...");
+    uefi::println!("MBL: Initializing hardware interface...");
 
-    // 1. Initialize Graphics (GOP)
+    // 2. Setup Graphics Output Protocol (GOP)
     let graphics = Graphics::init();
-    let (w, h) = graphics.resolution();
-    uefi::println!("MBL: Resolution set to {}x{}", w, h);
+    let (width, height) = graphics.resolution();
+    uefi::println!("MBL: Surface resolution: {}x{}", width, height);
     
-    // 2. Initialize Slint Platform
-    uefi::println!("MBL: Setting up UI platform...");
+    // 3. Initialize Slint platform bridge
     let platform = Rc::new(UefiPlatform::new(graphics));
-    
     slint::platform::set_platform(Box::new(CustomPlatformWrapper(platform.clone())))
-        .expect("Failed to set Slint platform");
+        .expect("Failed to register Slint platform backend");
     
-    // 3. Instantiate UI
-    uefi::println!("MBL: Creating boot menu interface...");
-    let ui = MainWindow::new().expect("Failed to create Slint window");
+    // 4. Build and configure the UI
+    let ui = MainWindow::new().expect("Failed to instantiate UI components");
     
-    // 3a. Load Config
-    uefi::println!("MBL: Loading configuration...");
     let config = load_config();
-    uefi::println!("MBL: Config loaded. Timeout: {}s", config.timeout);
+    uefi::println!("MBL: Runtime config loaded (Timeout: {}s)", config.timeout);
 
-    // 3b. Scan for Boot Entries
-    uefi::println!("MBL: Scanning for bootloaders...");
+    // 5. Discover bootable entries
     let entries = BootManager::scan(Some(&config));
     
-    // 3c. Populate UI Model
+    // 6. Map internal boot entries to UI models
     let ui_options: Vec<BootOption> = entries.iter().map(|e| e.clone().into()).collect();
     let model = alloc::rc::Rc::new(slint::VecModel::from(ui_options));
     ui.set_boot_options(model.into());
 
-    // 3d. Handle Boot Selection
-    let _ui_handle = ui.as_weak();
-    ui.on_boot_selected(move |path| {
-        let path_str = path.as_str();
-        uefi::println!("MBL: User selected: {}", path_str);
-        
-        let status = BootManager::load_and_start_image(path_str);
-        if status != Status::SUCCESS {
-            uefi::println!("MBL: Boot failed: {:?}", status);
-        }
-    });
-
-    ui.show().expect("Failed to show Slint window");
+    ui.show().expect("Failed to display UI window");
     
-    // 4. Initialize Input
+    // 7. Initialize non-blocking input protocol
     let stdin_handle = uefi::boot::get_handle_for_protocol::<Input>()
-        .expect("Failed to locate Input protocol");
+        .expect("Failed to locate standard input protocol");
     let mut stdin = uefi::boot::open_protocol_exclusive::<Input>(stdin_handle)
-        .expect("Failed to open Input protocol");
+        .expect("Failed to acquire exclusive input access");
 
-    // 5. Main Loop
-    let delta = core::time::Duration::from_millis(16); // ~60 FPS
+    // 8. Execute Main App Loop
+    let delta = core::time::Duration::from_millis(UI_TICK_RATE_MS);
     
     loop {
-        // A. Tick Layout/Animations
+        // A. Process Boot Selection
+        // The UI handles the selection index and state; we monitor it for "loading" signals.
+        if ui.get_loading() {
+            let selected_idx = ui.get_selected_index() as usize;
+            
+            if selected_idx < entries.len() {
+                let entry = &entries[selected_idx];
+                let path = entry.path.clone();
+                let disk_handle = entry.handle;
+
+                uefi::println!("MBL: Selection confirmed ({}). Preparing jump...", path);
+
+                // CRITICAL SHUTDOWN SEQUENCE:
+                // We MUST release all hardware locks (Graphics, Input, Window) before
+                // jumping into the child application to avoid protocol contention.
+                platform.release_graphics(); 
+                core::mem::drop(stdin);
+                core::mem::drop(ui);
+                core::mem::drop(platform); 
+                
+                // Final handover
+                let status = BootManager::load_and_start_image(disk_handle, &path);
+                
+                // If the OS fails to start (e.g. invalid binary), we restart the system to recover.
+                uefi::println!("MBL: OS handover failed with status {:?}. Restarting...", status);
+                uefi::runtime::reset(uefi::runtime::ResetType::WARM, status, None);
+            }
+        }
+
+        // B. Update Platform Physics/Animations
         platform.tick(delta);
         
-        // B. Handle Input (Non-blocking)
+        // C. Poll Input events
         if let Ok(Some(key)) = stdin.read_key() {
             crate::input::handle_key_event(&ui, key);
         }
         
-        // C. Render UI to Framebuffer
+        // D. Draw screen frame
         render(&platform);
         
-        // D. Sync (Sleep)
+        // E. Sync with CPU stall
         uefi::boot::stall(delta);
     }
 }
