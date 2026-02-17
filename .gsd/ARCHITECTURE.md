@@ -75,8 +75,6 @@ Modern Boot Loader (MBL) is a high-performance, visually premium UEFI bootloader
 
 ## Technical Debt
 
-- [ ] **Trait Scope Issues:** `config.rs` has build errors related to the `File` trait not being properly recognized despite being imported (as of last build log).
-- [ ] **Type Inference:** `config.rs` requires explicit type annotations for `uefi::Error` conversions.
 - [ ] **Hardcoded Paths:** Common boot paths are hardcoded in `boot.rs`.
 - [ ] **No Unit Tests:** Lack of a testing framework that can run in a virtualized or mocked UEFI environment.
 

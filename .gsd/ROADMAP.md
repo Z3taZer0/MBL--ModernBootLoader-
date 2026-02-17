@@ -1,49 +1,53 @@
 # ROADMAP.md
 
-> **Current Phase**: Not started
-> **Milestone**: v0.1.0-alpha (Proof of Concept)
+> **Current Phase**: Phase 7: Graphical Polish & Scaling
+> **Milestone**: v0.1.0-beta.1 (Hardware Handover Stable)
 
 ## Must-Haves (from SPEC)
 
-- [ ] Bootloader core in Rust (`uefi-rs`).
-- [ ] Slint UI rendering via GOP.
-- [ ] Basic OS discovery and chain-loading.
-- [ ] Basic installer for Windows and Linux.
+- [x] Bootloader core in Rust (`uefi-rs`).
+- [x] Slint UI rendering via GOP.
+- [x] Basic OS discovery and chain-loading.
+- [x] Basic installer for Windows and Linux.
 
 ## Phases
 
 ### Phase 1: Foundation & Hello World
 
-**Status**: ⬜ Not Started
-**Objective**: Setup the project structure, development environment (QEMU), and a basic UEFI "Hello World" in Rust that clears the screen.
-**Requirements**: REQ-01 (Environment Setup)
+**Status**: [Completed]
+**Objective**: Setup the project structure, development environment (QEMU), and a basic UEFI "Hello World" in Rust.
 
 ### Phase 2: Graphics & Slint Integration
 
-**Status**: ⬜ Not Started
-**Objective**: Implement a graphics driver using UEFI GOP and bridge it to Slint. Render a simple button.
-**Requirements**: REQ-02 (UI Engine)
+**Status**: [Completed]
+**Objective**: Implement a graphics driver using UEFI GOP and bridge it to Slint.
 
 ### Phase 3: OS Discovery & Chain-loading
 
-**Status**: ⬜ Not Started
-**Objective**: Scrawl the ESP for `.efi` files (Windows Boot Manager, Linux Kernels/GRUB) and implement the logic to jump to them.
-**Requirements**: REQ-03 (Boot Logic)
+**Status**: [Completed]
+**Objective**: Scrawl the ESP for `.efi` files and implement the logic to jump to them.
 
-### Phase 4: Theme Engine & Interaction
+### Phase 4: Hardware Handover Logic
 
-**Status**: ⬜ Not Started
-**Objective**: Implement the modular theme engine allowing customization of Slint components via external files.
-**Requirements**: REQ-04 (Customization)
+**Status**: [Completed]
+**Objective**: Implement DevicePath construction for chainloading on physical hardware (fixes child config loading).
 
-### Phase 5: Distribution (Installer)
+### Phase 5: Distribution & Deployment Scripts
 
-**Status**: ⬜ Not Started
-**Objective**: Create the cross-platform Rust CLI for installing MBL to the ESP.
-**Requirements**: REQ-05 (Distribution)
+**Status**: [Completed]
+**Objective**: Create `deploy_internal.ps1` and `deploy_usb.ps1` for easy installation.
 
-### Phase 6: Secure Boot & Real Metal Testing
+### Phase 6: Secure Boot Documentation
 
-**Status**: ✅ Completed
-**Objective**: Enable booting on systems with Secure Boot enabled using the "Shim + Enroll Hash" method. Automate the "Zero-Risk" USB testing protocol.
-**Requirements**: REQ-06 (Secure Boot), REQ-07 (Real Metal Deployment)
+**Status**: [Completed]
+**Objective**: Document the signing process and "Shim + Enroll Hash" method.
+
+### Phase 7: Graphical Polish & UI Scaling
+
+**Status**: [In Progress]
+**Objective**: Implement high-performance graphical icons (no_std) and dynamic DPI scaling for 4K displays.
+
+### Phase 8: Customization Tooling (MBL-Config)
+
+**Status**: [Future]
+**Objective**: Create a Windows GUI application to customize themes, icons, and boot orders without touching JSON.

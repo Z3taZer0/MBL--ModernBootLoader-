@@ -42,7 +42,3 @@
 | ---------------- | ------------------------ | ------------- |
 | `timeout`        | Boot countdown (seconds) | `config.json` |
 | `custom_entries` | Manual boot definitions  | `config.json` |
-
-## Outdated Packages
-
-_Scan results from `npm outdated` or `cargo outdated` not available, but versions are current-ish._
