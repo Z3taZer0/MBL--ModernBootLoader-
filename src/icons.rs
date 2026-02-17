@@ -3,10 +3,7 @@
 //! Handles embedding and rendering of OS icons using the `tinybmp` crate.
 //! Icons are baked directly into the binary for zero-latency access.
 
-use tinybmp::Bmp;
-use slint::{Image, SharedPixelBuffer, Rgb8Pixel};
-use embedded_graphics::prelude::*;
-use embedded_graphics::pixelcolor::Rgb888;
+use slint::{Image, SharedPixelBuffer, Rgba8Pixel};
 
 /// Embedded icon data
 const BYTES_WINDOWS: &[u8] = include_bytes!("../assets/windows.bmp");
@@ -36,33 +33,62 @@ impl IconType {
     }
 }
 
-/// Converts an embedded BMP into a Slint Image.
-/// This allows the UI to render the icons natively within the Slint layout.
 pub fn get_icon(icon_type: IconType) -> Image {
-    let bmp = match Bmp::<Rgb888>::from_slice(icon_type.get_bytes()) {
-        Ok(b) => b,
-        Err(_) => return Image::default(),
-    };
-
-    let width = bmp.as_raw().header().image_size.width;
-    let height = bmp.as_raw().header().image_size.height;
+    let bytes = icon_type.get_bytes();
     
-    let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(width, height);
-    let pixels = buffer.make_mut_bytes();
-
-    // Fill buffer from BMP. tinybmp pixels are iterators.
-    for pixel in bmp.pixels() {
-        let x = pixel.0.x as usize;
-        let y = pixel.0.y as usize;
-        let color = pixel.1;
-        
-        let idx = (y * width as usize + x) * 3;
-        if idx + 2 < pixels.len() {
-            pixels[idx] = color.r();
-            pixels[idx + 1] = color.g();
-            pixels[idx + 2] = color.b();
-        }
+    if bytes.len() < 54 || &bytes[0..2] != b"BM" {
+        return Image::default();
     }
 
-    Image::from_rgb8(buffer)
+    let data_offset = u32::from_le_bytes(bytes[10..14].try_into().unwrap()) as usize;
+    let width = u32::from_le_bytes(bytes[18..22].try_into().unwrap());
+    let height = u32::from_le_bytes(bytes[22..26].try_into().unwrap());
+    let bpp = u16::from_le_bytes(bytes[28..30].try_into().unwrap());
+
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+    let pixels = buffer.make_mut_bytes();
+
+    if bpp == 32 {
+        // 32-bit BMP (Usually BGRA)
+        let row_size = width * 4;
+        for y in 0..height {
+            let slint_y = height - 1 - y;
+            let bmp_row_start = data_offset + (y as usize * row_size as usize);
+            
+            for x in 0..width {
+                let bmp_idx = bmp_row_start + (x as usize * 4);
+                let slint_idx = (slint_y as usize * width as usize + x as usize) * 4;
+                
+                if bmp_idx + 3 < bytes.len() && slint_idx + 3 < pixels.len() {
+                    pixels[slint_idx]     = bytes[bmp_idx + 2]; // R
+                    pixels[slint_idx + 1] = bytes[bmp_idx + 1]; // G
+                    pixels[slint_idx + 2] = bytes[bmp_idx];     // B
+                    pixels[slint_idx + 3] = bytes[bmp_idx + 3]; // A
+                }
+            }
+        }
+    } else if bpp == 24 {
+        // 24-bit BMP (BGR)
+        let row_size = ((width * 24 + 31) / 32) * 4;
+        for y in 0..height {
+            let slint_y = height - 1 - y;
+            let bmp_row_start = data_offset + (y as usize * row_size as usize);
+            
+            for x in 0..width {
+                let bmp_idx = bmp_row_start + (x as usize * 3);
+                let slint_idx = (slint_y as usize * width as usize + x as usize) * 4;
+                
+                if bmp_idx + 2 < bytes.len() && slint_idx + 3 < pixels.len() {
+                    pixels[slint_idx]     = bytes[bmp_idx + 2]; // R
+                    pixels[slint_idx + 1] = bytes[bmp_idx + 1]; // G
+                    pixels[slint_idx + 2] = bytes[bmp_idx];     // B
+                    pixels[slint_idx + 3] = 255;                // A
+                }
+            }
+        }
+    } else {
+        uefi::println!("MBL: Unsupported BPP: {}", bpp);
+    }
+
+    Image::from_rgba8(buffer)
 }

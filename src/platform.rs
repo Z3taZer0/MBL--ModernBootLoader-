@@ -14,35 +14,45 @@ pub type Rgb8Pixel = slint::Rgb8Pixel;
 
 /// Custom platform implementation tailored for the UEFI environment.
 pub struct UefiPlatform {
-    /// The software-rendered window managed by Slint.
     window: Rc<MinimalSoftwareWindow>,
-    /// The underlying UEFI Graphics Output Protocol. Wrapped in an Option
-    /// so it can be released before chainloading.
     graphics: RefCell<Option<Graphics>>,
-    /// Monotonically increasing timer for UI animations and timeouts.
     start_time: RefCell<core::time::Duration>,
-    /// Reusable scanline buffer to avoid per-frame allocations.
     scanline_buffer: RefCell<Vec<Rgb8Pixel>>,
+    scale_factor: f32,
 }
 
 impl UefiPlatform {
-    /// Initializes a new UEFI platform with a GOP instance.
     pub fn new(graphics: Graphics) -> Self {
+        let (width, _) = graphics.resolution();
+        
+        // Calculate Scale Factor
+        // 1080p -> 1.0x
+        // 1440p -> 1.5x
+        // 4K    -> 2.0x
+        let scale_factor = if width >= 3840 {
+            2.0
+        } else if width >= 2560 {
+            1.5
+        } else {
+            1.0
+        };
+
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        window.set_size(slint::PhysicalSize::new(0, 0)); // Initial
+        
         Self {
             window,
             graphics: RefCell::new(Some(graphics)),
             start_time: RefCell::new(core::time::Duration::from_secs(0)),
-            scanline_buffer: RefCell::new(Vec::with_capacity(1920)),
+            scanline_buffer: RefCell::new(Vec::with_capacity(width)),
+            scale_factor,
         }
     }
 
-    /// Releases the GOP protocol handle.
     pub fn release_graphics(&self) {
         *self.graphics.borrow_mut() = None;
     }
 
-    /// Increments the platform timer.
     pub fn tick(&self, delta: core::time::Duration) {
         let mut time = self.start_time.borrow_mut();
         *time += delta;
@@ -57,6 +67,9 @@ impl Platform for UefiPlatform {
     fn duration_since_start(&self) -> core::time::Duration {
         *self.start_time.borrow()
     }
+    
+    fn set_clipboard_text(&self, _text: &str, _clipboard: slint::platform::Clipboard) {}
+    fn clipboard_text(&self, _clipboard: slint::platform::Clipboard) -> Option<alloc::string::String> { None }
 }
 
 /// A wrapper used to satisfy Slint's trait requirements.
@@ -80,10 +93,14 @@ pub fn render(platform: &UefiPlatform) {
     };
 
     let (width, height) = graphics.resolution();
+    let physical_size = slint::PhysicalSize::new(width as u32, height as u32);
     
-    let current_size = platform.window.size();
-    if current_size.width != width as u32 || current_size.height != height as u32 {
-        platform.window.set_size(slint::PhysicalSize::new(width as u32, height as u32));
+    // Sync window scaling and size
+    if platform.window.size() != physical_size {
+        platform.window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
+            scale_factor: platform.scale_factor,
+        });
+        platform.window.set_size(physical_size);
     }
 
     let stride = graphics.stride();

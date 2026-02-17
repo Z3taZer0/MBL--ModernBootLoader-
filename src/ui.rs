@@ -7,7 +7,7 @@ slint::include_modules!();
 
 use crate::icons::{get_icon, IconType};
 
-// Map Rust struct to Slint struct with graphical icons
+// Maps the internal boot entry to the UI representation with graphical icons.
 impl From<crate::boot::BootEntry> for BootOption {
     fn from(entry: crate::boot::BootEntry) -> Self {
         let name_lower = entry.name.to_lowercase();

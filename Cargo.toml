@@ -14,14 +14,12 @@ slint = { version = "1.15.1", default-features = false, features = ["renderer-so
 log = "0.4"
 serde = { version = "1.0.228", default-features = false, features = ["derive", "alloc"] }
 serde_json = { version = "1.0.149", default-features = false, features = ["alloc"] }
-tinybmp = "0.6.0"
-embedded-graphics = "0.8.2"
 
 [build-dependencies]
 slint-build = "1.15.1"
 
 [profile.release]
-lto = true
+lto = false
 opt-level = 'z'
 panic = 'abort'
 strip = true

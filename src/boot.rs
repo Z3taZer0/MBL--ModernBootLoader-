@@ -92,6 +92,42 @@ impl BootManager {
         entries
     }
 
+    /// Internal helper: Performs the low-level steps to load and start an EFI image.
+    ///
+    /// 1. Reads the binary into memory.
+    /// 2. Constructs a full DevicePath to the file.
+    /// 3. Registers the image with the firmware and transfers control.
+    fn load_image_impl(device_handle: uefi::Handle, file_path: &str) -> uefi::Result<Status> {
+        // 1. Buffer binary into memory
+        let file_buffer = crate::util::read_file_from_handle(device_handle, file_path)
+            .map_err(|e| e.status())?;
+
+        // 2. Build full DevicePath for context
+        // This is crucial for loaders that need to know their own location (like GRUB).
+        let full_dp_bytes = crate::util::build_full_device_path(device_handle, file_path)?;
+        
+        // Safe cast: Convert byte vector to DevicePath DST reference (required by uefi-rs)
+        let device_path = unsafe { 
+            let slice = full_dp_bytes.as_slice();
+            &*(slice as *const [u8] as *const DevicePath)
+        };
+
+        // 3. Load the image with buffer + device path
+        let parent_handle = uefi::boot::image_handle();
+        let source = uefi::boot::LoadImageSource::FromBuffer {
+            buffer: &file_buffer,
+            file_path: Some(device_path),
+        };
+
+        uefi::println!("MBL: Passing control to image...");
+        let image_handle = uefi::boot::load_image(parent_handle, source)?;
+        
+        // 4. Transfer Execution
+        uefi::boot::start_image(image_handle)?;
+        
+        Ok(Status::SUCCESS)
+    }
+
     /// Loads and executes an EFI image from a specific handle and path.
     pub fn load_and_start_image(handle: uefi::Handle, path: &str) -> Status {
         if path == "sys:reboot" {
@@ -101,39 +137,7 @@ impl BootManager {
 
         uefi::println!("MBL: Locating loader: {}...", path);
 
-        let inner_boot = |target_handle: uefi::Handle, target_path: &str| -> uefi::Result<Status> {
-            // 1. Buffer binary into memory
-            let file_buffer = crate::util::read_file_from_handle(target_handle, target_path)
-                .map_err(|e| e.status())?;
-
-            // 2. Build full DevicePath for context
-            let full_dp_bytes = crate::util::build_full_device_path(target_handle, target_path)?;
-            
-            // Safe cast: Convert byte vector to DevicePath DST reference
-            let device_path = unsafe { 
-                let slice = full_dp_bytes.as_slice();
-                &*(slice as *const [u8] as *const DevicePath)
-            };
-
-            // 3. Load the image with buffer + device path
-            // Providing the file_path here ensures child loaders (GRUB/Windows)
-            // have the correct 'LoadedImage' protocol context to find their configs.
-            let parent_handle = uefi::boot::image_handle();
-            let source = uefi::boot::LoadImageSource::FromBuffer {
-                buffer: &file_buffer,
-                file_path: Some(device_path),
-            };
-
-            uefi::println!("MBL: Passing control to image...");
-            let image_handle = uefi::boot::load_image(parent_handle, source)?;
-            
-            // 4. Transfer Execution
-            uefi::boot::start_image(image_handle)?;
-            
-            Ok(Status::SUCCESS)
-        };
-
-        match inner_boot(handle, path) {
+        match Self::load_image_impl(handle, path) {
             Ok(s) => s,
             Err(e) => {
                 uefi::println!("MBL FATAL: Load failed: {:?}", e);

@@ -49,13 +49,27 @@ $SAMPLE_CONFIG = @{
 Set-Content -Path "$CONFIG_DIR/config.json" -Value $SAMPLE_CONFIG
 
 Write-Host "[3/3] Initializing QEMU Runtime Environment..." -ForegroundColor Cyan
+Write-Host "Select Resolution for Scaling Test:" -ForegroundColor Cyan
+Write-Host "1) 1080p (Standard)"
+Write-Host "2) 4K (DPI High-Scaling Test)"
+$res_choice = Read-Host "Choice (1 or 2)"
+
+$XRES = 1920
+$YRES = 1080
+
+if ($res_choice -eq '2') {
+    $XRES = 3840
+    $YRES = 2160
+    Write-Host "Simulating 4K High-DPI Environment..." -ForegroundColor Green
+}
+
 Write-Host "Testing hardware compatibility and UI rendering...`n" -ForegroundColor Yellow
 
 # Launch QEMU with VirtIO VGA and serial output enabled
 & $QEMU_BIN -bios $OVMF_PATH `
     -drive "format=raw,file=fat:rw:$ESP_ROOT" `
-    -m 512M `
-    -device "virtio-vga,xres=1920,yres=1080" `
+    -m 1024M `
+    -device "virtio-vga,xres=$XRES,yres=$YRES" `
     -serial stdio `
     -name "Modern Boot Loader (MBL) Verified Environment"
 

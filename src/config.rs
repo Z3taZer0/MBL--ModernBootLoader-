@@ -1,8 +1,3 @@
-//! # Configuration Module
-//! 
-//! Handles the loading and parsing of the `config.json` file.
-//! Uses `serde` for JSON deserialization in a no_std environment.
-
 use alloc::{string::String, vec::Vec};
 use serde::Deserialize;
 use uefi::prelude::*;
@@ -13,7 +8,7 @@ pub struct Config {
     /// Number of seconds to wait before auto-booting or displaying the menu.
     #[serde(default = "default_timeout")]
     pub timeout: u32,
-    /// Manually defined boot entries for systems that aren't auto-detected.
+    /// List of manually defined boot entries.
     #[serde(default)]
     pub custom_entries: Vec<ConfigEntry>,
 }
@@ -29,13 +24,14 @@ pub struct ConfigEntry {
 
 /// Fallback timeout value if not specified in JSON.
 fn default_timeout() -> u32 {
-    5
+    10
 }
+
 
 impl Default for Config {
     fn default() -> Self {
         Self {
-            timeout: 5,
+            timeout: 10,
             custom_entries: Vec::new(),
         }
     }

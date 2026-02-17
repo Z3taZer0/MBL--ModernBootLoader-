@@ -38,7 +38,7 @@ const UI_TICK_RATE_MS: u64 = 16;
 /// In UEFI environments, this ensures we don't silently crash.
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
-    uefi::println!("MBL KERNEL PANIC: {}", info);
+    uefi::println!("\n!!! MBL KERNEL PANIC !!!\nDETAILS: {}\nSYSTEM HALTED.", info);
     loop {}
 }
 
