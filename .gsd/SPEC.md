@@ -1,39 +1,39 @@
-# SPEC.md — ModernBootLoader (MBL)
+# Specification -- ModernBootLoader (MBL)
 
-> **Status**: `FINALIZED`
+> Status: `FINALIZED`
 
-## Vision
+## Purpose
 
-Building a premium, modern UEFI bootloader from scratch in Rust that leverages the Slint UI library to provide a highly customizable, themeable, and visually stunning pre-boot environment.
+A UEFI bootloader built from scratch in Rust that uses the Slint UI library to render a graphical boot menu. It targets `x86_64-unknown-uefi` systems and operates in a `no_std` / `no_main` environment.
 
 ## Goals
 
-1. **Rust-Native UEFI Implementation**: A safe, memory-efficient bootloader built using the `uefi-rs` ecosystem.
-2. **Premium UI with Slint**: Utilizing Slint for a modular, high-performance interface that supports modern design patterns (animations, responsive layouts).
-3. **Extreme Themeability**: A theme engine that allows users to modify button appearances, positions, and utilities via a simple configuration or theme package.
-4. **Cross-Platform Installer**: A CLI/GUI tool for Windows and Linux to manage installations and updates to the EFI System Partition (ESP).
+1. **Rust-native UEFI implementation** using the `uefi-rs` ecosystem for safe, memory-efficient firmware interaction.
+2. **Slint-based UI** with a software renderer backend for modular, responsive interface rendering.
+3. **Theme support** via a configuration file and future theme packages.
+4. **Cross-platform installer** for Windows and Linux to manage ESP deployments.
 
-## Non-Goals (Out of Scope)
+## Non-Goals
 
-- **Legacy BIOS support**: Targeting UEFI systems only.
-- **Embedded OS**: This is a bootloader, not a full operating system; it will focus on chain-loading.
-- **Support for non-x86_64 architectures**: Initial focus on x86_64 UEFI.
+- Legacy BIOS support. UEFI only.
+- Full operating system functionality. MBL is strictly a chainloader.
+- Non-x86_64 architectures (initial scope).
 
-## Users
+## Target Users
 
-- **Customization Enthusiasts**: Users who want a bootloader that matches their OS aesthetic (e.g., Garuda, Arch).
-- **Power Users**: Users needing a reliable, modern way to manage multiboot systems.
-- **Linux Communities**: Distributions that want a branded, premium boot experience.
+- Users managing multi-boot systems who want a custom boot menu.
+- Linux distributions seeking a branded pre-boot experience.
+- Users who want visual control over their bootloader.
 
 ## Constraints
 
-- **UEFI Environment Restrictions**: Limited memory access, no OS-level abstractions, reliance on UEFI protocols (GOP, SFSP).
-- **Rust/Slint on Bare Metal**: Requires a custom Slint backend to interface with the UEFI Graphics Output Protocol (GOP).
-- **ESP Access**: Requires administrative/root privileges for installation.
+- **UEFI environment**: Limited memory model, no OS abstractions, reliance on GOP and SimpleFileSystem protocols.
+- **Rust / Slint on bare metal**: Requires a custom Slint `Platform` implementation backed by GOP.
+- **ESP access**: Installation requires administrative / root privileges.
 
 ## Success Criteria
 
-- [x] Successfully compiles to a `.efi` executable that runs on a real UEFI firmware or QEMU/OVMF.
-- [x] Renders a Slint-based UI using the GOP.
-- [x] Correctly identifies and chain-loads at least one OS (Windows or Linux).
-- [x] Installer can copy the `.efi` to the ESP and register it in the NVRAM.
+- [x] Compiles to a `.efi` executable that runs on real UEFI firmware and QEMU/OVMF.
+- [x] Renders a Slint-based UI using GOP.
+- [x] Discovers and chainloads at least one OS (Windows or Linux).
+- [x] Installer copies the `.efi` to the ESP and registers it in NVRAM.
