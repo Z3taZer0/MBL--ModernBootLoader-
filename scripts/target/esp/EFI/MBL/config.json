@@ -1,0 +1,7 @@
+{
+    "default_entry":  "Windows Boot Manager",
+    "timeout":  10,
+    "custom_entries":  [
+
+                       ]
+}
