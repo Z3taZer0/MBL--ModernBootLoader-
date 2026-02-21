@@ -1,17 +1,18 @@
 //! # User Interface (Slint) Module
 //!
-//! Exposes the generated Slint UI components.
-//! This module acts as the integration point for the `.slint` file.
+//! Re-exports the Slint-generated UI components and provides the mapping
+//! from internal `BootEntry` data to the Slint `BootOption` model.
 
 slint::include_modules!();
 
 use crate::icons::{get_icon, IconType};
 
-// Maps the internal boot entry to the UI representation with graphical icons.
+/// Converts a `BootEntry` into a Slint `BootOption` with the appropriate
+/// graphical icon based on the entry name.
 impl From<crate::boot::BootEntry> for BootOption {
     fn from(entry: crate::boot::BootEntry) -> Self {
         let name_lower = entry.name.to_lowercase();
-        
+
         let icon_type = if name_lower.contains("windows") {
             IconType::Windows
         } else if name_lower.contains("garuda") {

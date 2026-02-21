@@ -1,15 +1,36 @@
 //! # Utilities Module
 //!
-//! Common helper functions and abstractions for the UEFI environment.
+//! Common helper functions for UEFI filesystem I/O and EFI Device Path
+//! construction.
 
 use alloc::{string::String, vec::Vec};
 use uefi::prelude::*;
-use uefi::proto::media::file::{File, FileAttribute, FileMode, FileInfo, Directory};
-use uefi::proto::media::fs::SimpleFileSystem;
 use uefi::proto::device_path::{DevicePath, DevicePathNode};
+use uefi::proto::media::file::{Directory, File, FileAttribute, FileInfo, FileMode};
+use uefi::proto::media::fs::SimpleFileSystem;
 use uefi::CStr16;
 
-/// Reads the entire content of a file into a Vec of bytes from a specific handle.
+// ---------------------------------------------------------------------------
+// Device Path constants
+// ---------------------------------------------------------------------------
+
+/// Device Path node type: End of Hardware Device Path.
+const DP_END_TYPE: u8 = 0x7F;
+/// Device Path node subtype: End of Entire Device Path.
+const DP_END_SUBTYPE: u8 = 0xFF;
+/// Device Path node type: Media.
+const DP_MEDIA_TYPE: u8 = 0x04;
+/// Device Path node subtype: File Path.
+const DP_FILE_PATH_SUBTYPE: u8 = 0x04;
+/// Size of a Device Path node header (Type + SubType + Length).
+const DP_HEADER_SIZE: usize = 4;
+
+// ---------------------------------------------------------------------------
+// File I/O
+// ---------------------------------------------------------------------------
+
+/// Reads the entire content of a file as a byte vector from a specific
+/// filesystem handle.
 pub fn read_file_from_handle(handle: uefi::Handle, path: &str) -> uefi::Result<Vec<u8>> {
     let mut fs = uefi::boot::open_protocol_exclusive::<SimpleFileSystem>(handle)?;
     let mut root = fs.open_volume()?;
@@ -18,89 +39,107 @@ pub fn read_file_from_handle(handle: uefi::Handle, path: &str) -> uefi::Result<V
     let filename = CStr16::from_str_with_buf(path, &mut path_buf)
         .map_err(|_| Status::INVALID_PARAMETER)?;
 
-    let file = root.open(filename, FileMode::Read, FileAttribute::empty())
+    let file = root
+        .open(filename, FileMode::Read, FileAttribute::empty())
         .map_err(|e| uefi::Error::from(e.status()))?;
 
-    let mut file_handle = file.into_regular_file().ok_or(Status::NOT_FOUND)?;
+    let mut regular_file = file.into_regular_file().ok_or(Status::NOT_FOUND)?;
 
     let mut info_buf = [0u8; 1024];
-    let info = file_handle.get_info::<FileInfo>(&mut info_buf)
+    let info = regular_file
+        .get_info::<FileInfo>(&mut info_buf)
         .map_err(|_| Status::ABORTED)?;
     let size = info.file_size() as usize;
 
     let mut buffer = alloc::vec![0u8; size];
-    file_handle.read(&mut buffer).map_err(|_| Status::ABORTED)?;
+    regular_file.read(&mut buffer).map_err(|_| Status::ABORTED)?;
 
     Ok(buffer)
 }
 
-/// Reads the entire content of a file into a Vec of bytes from the image's own handle.
+/// Reads a file as a byte vector using the image's own filesystem handle.
 pub fn read_file(path: &str) -> uefi::Result<Vec<u8>> {
     let handle = uefi::boot::get_handle_for_protocol::<SimpleFileSystem>()?;
     read_file_from_handle(handle, path)
 }
 
-/// Reads a file and returns its content as a String.
+/// Reads a file and returns its content as a UTF-8 `String`.
 pub fn read_file_to_string(path: &str) -> uefi::Result<String> {
     let buffer = read_file(path)?;
     String::from_utf8(buffer).map_err(|_| Status::INVALID_PARAMETER.into())
 }
 
-/// Checks if a specific file exists on a volume.
+/// Returns `true` if the given path can be opened for reading on the volume.
 pub fn file_exists(root: &mut Directory, path: &str) -> bool {
     let mut buf = [0u16; 256];
     if let Ok(filename) = CStr16::from_str_with_buf(path, &mut buf) {
-        root.open(filename, FileMode::Read, FileAttribute::empty()).is_ok()
+        root.open(filename, FileMode::Read, FileAttribute::empty())
+            .is_ok()
     } else {
         false
     }
 }
 
-/// Manually constructs a full EFI Device Path by joining a partition's path
-/// with a file-specific path node. This is critical for bootloaders (like GRUB)
-/// to find their configuration files on real hardware.
+// ---------------------------------------------------------------------------
+// Device Path construction
+// ---------------------------------------------------------------------------
+
+/// Reads the raw bytes of a single `DevicePathNode`.
 ///
-/// This functions performs low-level byte manipulation to append a "FilePath" node
-/// to the existing Device Path of the partition handle.
-pub fn build_full_device_path(partition_handle: uefi::Handle, file_path: &str) -> uefi::Result<Vec<u8>> {
-    let dp_proto = uefi::boot::open_protocol_exclusive::<DevicePath>(partition_handle)?;
+/// # Safety
+/// Caller must ensure `node` points to a valid UEFI Device Path Node with
+/// a correct length field.
+unsafe fn device_path_node_bytes(node: &DevicePathNode) -> &[u8] {
+    let ptr = node as *const DevicePathNode as *const u8;
+    let header = core::slice::from_raw_parts(ptr, DP_HEADER_SIZE);
+    let size = u16::from_le_bytes([header[2], header[3]]) as usize;
+    core::slice::from_raw_parts(ptr, size)
+}
+
+/// Constructs a full EFI Device Path by joining a partition's existing path
+/// with a file-path node pointing to the target binary.
+///
+/// This is critical for bootloaders like GRUB that resolve their own
+/// configuration relative to their device path.
+pub fn build_full_device_path(
+    partition_handle: uefi::Handle,
+    file_path: &str,
+) -> uefi::Result<Vec<u8>> {
+    let dp_proto =
+        uefi::boot::open_protocol_exclusive::<DevicePath>(partition_handle)?;
+
     let mut full_dp_bytes = Vec::new();
-    
-    // 1. Copy partition nodes (skipping the existing terminal 'End' node)
-    // We iterate over the nodes of the partition's device path and copy strictly the
-    // valid path data.
+
+    // 1. Copy partition nodes, excluding the terminal "End" node.
     for node in dp_proto.node_iter() {
-        let header = unsafe { core::slice::from_raw_parts(node as *const DevicePathNode as *const u8, 4) };
-        let size = u16::from_le_bytes([header[2], header[3]]) as usize;
-        let bytes = unsafe { core::slice::from_raw_parts(node as *const DevicePathNode as *const u8, size) };
-        
-        // 0x7F = End of Hardware Device Path, 0xFF = End of Entire Device Path
-        if bytes[0] == 0x7F && bytes[1] == 0xFF {
+        // SAFETY: Nodes from the firmware's device path are valid.
+        let bytes = unsafe { device_path_node_bytes(node) };
+
+        if bytes[0] == DP_END_TYPE && bytes[1] == DP_END_SUBTYPE {
             break;
         }
         full_dp_bytes.extend_from_slice(bytes);
     }
 
-    // 2. Prepare the file path as UTF-16
+    // 2. Encode the file path as UTF-16
     let mut path_buf = [0u16; 256];
-    let target_path_efi = CStr16::from_str_with_buf(file_path, &mut path_buf)
+    let target_path = CStr16::from_str_with_buf(file_path, &mut path_buf)
         .map_err(|_| Status::INVALID_PARAMETER)?;
-    let path_u16 = target_path_efi.as_slice_with_nul();
-    
-    // 3. Append FilePath node (Type 4: Media, Subtype 4: FilePath)
-    // The length is 4 bytes (header) + length of UTF-16 string in bytes.
-    let node_len = (4 + (path_u16.len() * 2)) as u16;
-    full_dp_bytes.push(0x04); // Type: Media
-    full_dp_bytes.push(0x04); // Subtype: FilePath
+    let path_u16 = target_path.as_slice_with_nul();
+
+    // 3. Append a FilePath media node (Type 0x04, Subtype 0x04)
+    let node_len = (DP_HEADER_SIZE + path_u16.len() * 2) as u16;
+    full_dp_bytes.push(DP_MEDIA_TYPE);
+    full_dp_bytes.push(DP_FILE_PATH_SUBTYPE);
     full_dp_bytes.extend_from_slice(&node_len.to_le_bytes());
-    
-    for &c in path_u16 {
-        let c_u16: u16 = c.into();
-        full_dp_bytes.extend_from_slice(&c_u16.to_le_bytes());
+
+    for &codepoint in path_u16 {
+        let value: u16 = codepoint.into();
+        full_dp_bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    // 4. Append Terminal 'End' node
-    full_dp_bytes.extend_from_slice(&[0x7F, 0xFF, 0x04, 0x00]);
-    
+    // 4. Append terminal "End of Entire Device Path" node
+    full_dp_bytes.extend_from_slice(&[DP_END_TYPE, DP_END_SUBTYPE, 0x04, 0x00]);
+
     Ok(full_dp_bytes)
 }
